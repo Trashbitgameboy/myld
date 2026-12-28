@@ -1,3 +1,5 @@
+![Myld Banner](assets/banner.jpg)
+
 # Myld – Multi-Account Gmail Checker
 
 **Myld** ist eine schlanke Manifest-V3-Browser-Erweiterung für **Chrome, Edge und Brave** (reines HTML, CSS und JavaScript ohne Build-Schritt), gestaltet im gemeinsamen Design-System von **TabZettel**, **Tachyon** und **Flip the Bar**.
@@ -10,6 +12,7 @@
 - **Lesen, Antworten & Neu verfassen** direkt im Popup – inkl. **klickbarer Links**, **sicherer HTML-Ansicht (Text/HTML-Umschalter)**, **Anhang-Download & -Versand**, **Voice-to-Text (Diktieren)** sowie **Google Gemini KI-Zusammenfassung & -Ausformulierung**
 - **4 Skins & Hell/Dunkel-Modus:** *Klassisch* (Standard, Monospace), *Schwebend* (Geist), *Zettel* (Outfit, OKLCH) und *Fokus* (Schibsted Grotesk)
 - **Offizielle Google Gmail REST API (OAuth2)**
+- **Open Source** unter der [MIT-Lizenz](LICENSE) · [Datenschutzerklärung](PRIVACY.md)
 
 ---
 
