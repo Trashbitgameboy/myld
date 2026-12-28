@@ -165,6 +165,16 @@ async function renderPage() {
             <div>
               <div><strong>${escapeHtml(acc.email)}</strong></div>
               <div class="muted">Gmail API (OAuth2)</div>
+              <div class="account-name-row">
+                <input
+                  type="text"
+                  class="account-name-input"
+                  data-name-input="${escapeHtml(acc.id)}"
+                  value="${escapeHtml(acc.displayName || "")}"
+                  placeholder="Absendername (z. B. Marius Schmidt)"
+                  aria-label="Absendername für ${escapeHtml(acc.email)}"
+                />
+              </div>
               ${acc.authError ? `<div class="account-error">${escapeHtml(acc.authError)}</div>` : ""}
             </div>
           </div>
@@ -179,6 +189,21 @@ async function renderPage() {
       `
     )
     .join("");
+
+  list.querySelectorAll("[data-name-input]").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      try {
+        await sendBg({
+          type: "UPDATE_ACCOUNT",
+          accountId: inp.dataset.nameInput,
+          displayName: inp.value
+        });
+        showStatus("Absendername gespeichert.");
+      } catch (err) {
+        showStatus(err.message, "error");
+      }
+    });
+  });
 
   list.querySelectorAll("[data-toggle-real]").forEach((cb) => {
     cb.addEventListener("change", async () => {

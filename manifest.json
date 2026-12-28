@@ -11,6 +11,7 @@
   "host_permissions": [
     "https://gmail.googleapis.com/*",
     "https://oauth2.googleapis.com/*",
+    "https://www.googleapis.com/*",
     "https://generativelanguage.googleapis.com/*"
   ],
   "action": {

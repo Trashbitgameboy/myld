@@ -20,6 +20,7 @@ import {
 } from "../lib/oauth.js";
 import {
   fetchGmailProfile,
+  fetchGoogleDisplayName,
   fetchGmailInbox,
   setGmailReadState,
   setGmailStarState,
@@ -104,6 +105,15 @@ async function updateBadge() {
 async function syncAccount(account, settings) {
   try {
     const accessToken = await ensureValidAccessToken(account, settings);
+    // Absendernamen für bereits verbundene Konten einmalig automatisch nachladen
+    if (!account.displayName && account.displayNameChecked !== true) {
+      const detectedName = await fetchGoogleDisplayName(accessToken, account.email);
+      await upsertAccount({
+        ...account,
+        displayName: detectedName || "",
+        displayNameChecked: true
+      });
+    }
     return await fetchGmailInbox(accessToken, account, 25);
   } catch (err) {
     const isAuthError = err?.message === "AUTH_EXPIRED";
@@ -152,12 +162,15 @@ async function handleConnectGmailAccount() {
 
   const tokens = await connectGoogleAccount(settings);
   const profile = await fetchGmailProfile(tokens.accessToken);
+  const displayName = await fetchGoogleDisplayName(tokens.accessToken, profile.email);
   const color = ACCOUNT_COLORS[existing.length % ACCOUNT_COLORS.length];
 
   const account = {
     id: `gmail-${profile.email.toLowerCase()}`,
     provider: "gmail",
     email: profile.email,
+    displayName: displayName || "",
+    displayNameChecked: true,
     label: getAccountShortLabel(profile.email),
     color,
     enabled: true,
@@ -269,6 +282,8 @@ async function handleSendReply({ accountId, mailId, text }) {
   const token = await ensureValidAccessToken(acc, settings);
   const replySubject = mail.subject.toLowerCase().startsWith("re:") ? mail.subject : `Re: ${mail.subject}`;
   await sendGmailMessage(token, {
+    fromName: acc.displayName || "",
+    fromEmail: acc.email,
     to: mail.senderEmail,
     subject: replySubject,
     text,
@@ -289,13 +304,24 @@ async function handleSendMail({ accountId, to, subject, text }) {
   if (!acc) throw new Error("Absender-Konto nicht gefunden.");
 
   const token = await ensureValidAccessToken(acc, settings);
-  await sendGmailMessage(token, { to, subject, text });
+  await sendGmailMessage(token, {
+    fromName: acc.displayName || "",
+    fromEmail: acc.email,
+    to,
+    subject,
+    text
+  });
 
   return { sentTo: to, state: await buildUiState() };
 }
 
 async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
-  const [settings, cache] = await Promise.all([getSettings(), getMailCache()]);
+  const [settings, accounts, cache] = await Promise.all([
+    getSettings(),
+    getAccounts(),
+    getMailCache()
+  ]);
+  const acc = accounts.find((a) => a.id === accountId);
   const entry = cache.byAccount[accountId];
   const mail = entry?.messages?.find((m) => m.id === mailId);
   if (!mail) throw new Error("E-Mail nicht gefunden.");
@@ -304,6 +330,7 @@ async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
     apiKey: settings.geminiApiKey,
     model: settings.geminiModel,
     sender: mail.sender,
+    senderName: acc?.displayName || "",
     subject: mail.subject,
     mailBody: mail.body || mail.snippet,
     notes: notes || "",
@@ -313,11 +340,13 @@ async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
   return { draft };
 }
 
-async function handleGenerateAiCompose({ to, subject, notes, tone }) {
-  const settings = await getSettings();
+async function handleGenerateAiCompose({ accountId, to, subject, notes, tone }) {
+  const [settings, accounts] = await Promise.all([getSettings(), getAccounts()]);
+  const acc = accounts.find((a) => a.id === accountId) || accounts.find((a) => a.enabled);
   const result = await generateGeminiCompose({
     apiKey: settings.geminiApiKey,
     model: settings.geminiModel,
+    senderName: acc?.displayName || "",
     to: to || "",
     subject: subject || "",
     notes: notes || "",
@@ -424,6 +453,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await saveAccounts(accounts);
         }
         await updateBadge();
+        return { ok: true, state: await buildUiState() };
+      }
+
+      case "UPDATE_ACCOUNT": {
+        const accounts = await getAccounts();
+        const target = accounts.find((a) => a.id === message.accountId);
+        if (target) {
+          if (typeof message.displayName === "string") {
+            target.displayName = message.displayName.trim();
+            target.displayNameChecked = true;
+          }
+          await saveAccounts(accounts);
+        }
         return { ok: true, state: await buildUiState() };
       }
 

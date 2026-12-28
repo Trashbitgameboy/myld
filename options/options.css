@@ -349,6 +349,21 @@ select:focus {
   gap: 10px;
 }
 
+.account-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.account-name-input {
+  height: 30px !important;
+  width: 220px;
+  max-width: 100%;
+  font-size: 12.5px !important;
+  padding: 0 8px !important;
+}
+
 .settings-list {
   display: flex;
   flex-direction: column;

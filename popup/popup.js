@@ -669,7 +669,9 @@ function renderDetail() {
   starBtn.querySelector("svg").setAttribute("fill", mail.starred ? "currentColor" : "none");
 
   $("btnDetailOpenWeb").href = mail.webUrl || "https://mail.google.com/";
-  $("replyFromHint").textContent = `Über ${acc?.email || ""}`;
+  $("replyFromHint").textContent = acc?.displayName
+    ? `Über ${acc.displayName} <${acc.email}>`
+    : `Über ${acc?.email || ""}`;
 
   const attachmentsHtml = (mail.attachments || [])
     .map(
@@ -721,7 +723,10 @@ function renderComposeAccounts() {
   const select = $("composeFrom");
   const enabled = (ui.state?.accounts || []).filter((a) => a.enabled);
   select.innerHTML = enabled
-    .map((acc) => `<option value="${escapeHtml(acc.id)}">${escapeHtml(acc.email)}</option>`)
+    .map((acc) => {
+      const label = acc.displayName ? `${acc.displayName} <${acc.email}>` : acc.email;
+      return `<option value="${escapeHtml(acc.id)}">${escapeHtml(label)}</option>`;
+    })
     .join("");
 
   if (ui.activeAccountId !== "all" && enabled.some((a) => a.id === ui.activeAccountId)) {
@@ -876,6 +881,7 @@ $("btnComposeAi").addEventListener("click", async () => {
   try {
     const resp = await sendBg({
       type: "GENERATE_AI_COMPOSE",
+      accountId: $("composeFrom").value,
       to: $("composeTo").value.trim(),
       subject: rawSubject,
       notes: rawNotes,
