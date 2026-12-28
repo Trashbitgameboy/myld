@@ -13,8 +13,12 @@ const ui = {
   toastTimer: null,
   recognition: null,
   isRecording: false,
+  recordingTarget: null,
+  activeVoiceBtn: null,
+  activeVoiceLabel: null,
   voiceBaseText: "",
-  previousRawReply: null
+  previousRawReply: null,
+  previousComposeSnapshot: null
 };
 
 const $ = (id) => document.getElementById(id);
@@ -96,10 +100,93 @@ function stopVoiceRecognition() {
     }
   }
   ui.isRecording = false;
-  const btn = $("btnVoiceReply");
-  if (btn) btn.classList.remove("recording");
-  const lbl = $("voiceLabel");
-  if (lbl) lbl.textContent = "Diktieren";
+  ui.recordingTarget = null;
+  if (ui.activeVoiceBtn) ui.activeVoiceBtn.classList.remove("recording");
+  if (ui.activeVoiceLabel) ui.activeVoiceLabel.textContent = "Diktieren";
+  ui.activeVoiceBtn = null;
+  ui.activeVoiceLabel = null;
+}
+
+function toggleVoiceDictation({ key, button, labelEl, textarea, hintEl, getIdleHint, onChange }) {
+  if (ui.isRecording && ui.recordingTarget === key) {
+    stopVoiceRecognition();
+    if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+    showToast("Diktat beendet");
+    return;
+  }
+
+  if (ui.isRecording) {
+    stopVoiceRecognition();
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    showToast("Spracherkennung wird von diesem Browser nicht unterstützt.");
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = "de-DE";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  ui.recognition = recognition;
+  ui.recordingTarget = key;
+  ui.activeVoiceBtn = button;
+  ui.activeVoiceLabel = labelEl;
+  ui.voiceBaseText = textarea.value.trim();
+
+  recognition.onstart = () => {
+    ui.isRecording = true;
+    button.classList.add("recording");
+    labelEl.textContent = "Stopp";
+    if (hintEl) hintEl.textContent = "Höre zu (de-DE) …";
+  };
+
+  recognition.onresult = (event) => {
+    let finalTranscript = "";
+    let interimTranscript = "";
+    for (let i = 0; i < event.results.length; i++) {
+      const part = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        finalTranscript += part;
+      } else {
+        interimTranscript += part;
+      }
+    }
+    const combined = `${finalTranscript}${interimTranscript}`.trim();
+    textarea.value = ui.voiceBaseText ? `${ui.voiceBaseText} ${combined}` : combined;
+    if (onChange) onChange();
+  };
+
+  recognition.onerror = (event) => {
+    stopVoiceRecognition();
+    if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      showToast(
+        "Mikrofon bitte einmal in den Einstellungen freigeben.",
+        () => chrome.runtime.openOptionsPage(),
+        "Freigeben"
+      );
+    } else if (event.error === "no-speech") {
+      showToast("Keine Sprache erkannt.");
+    } else if (event.error !== "aborted") {
+      showToast(`Spracheingabe-Fehler: ${event.error}`);
+    }
+  };
+
+  recognition.onend = () => {
+    stopVoiceRecognition();
+    if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+  };
+
+  try {
+    recognition.start();
+  } catch (err) {
+    stopVoiceRecognition();
+    showToast(err.message || "Spracheingabe konnte nicht gestartet werden.");
+  }
 }
 
 function updateAiButtonLabel() {
@@ -110,7 +197,7 @@ function updateAiButtonLabel() {
 }
 
 function switchView(viewName) {
-  if (viewName !== "detail") {
+  if (viewName !== ui.activeView) {
     stopVoiceRecognition();
   }
   ui.activeView = viewName;
@@ -611,13 +698,114 @@ $("btnCompose").addEventListener("click", () => {
     return;
   }
   renderComposeAccounts();
+  ui.previousComposeSnapshot = null;
+  $("btnComposeUndoAi").classList.add("hidden");
+  $("composeToneSelect").value = ui.state?.settings?.aiTone || "locker";
+  $("composeStatusHint").textContent = "";
   switchView("compose");
 });
 
 $("btnComposeCancel").addEventListener("click", () => switchView("inbox"));
 
+$("composeToneSelect").addEventListener("change", async (e) => {
+  try {
+    const resp = await sendBg({
+      type: "UPDATE_SETTINGS",
+      settings: { aiTone: e.target.value }
+    });
+    ui.state = resp.state;
+  } catch {
+    // Ignorieren
+  }
+});
+
+$("btnComposeVoice").addEventListener("click", () => {
+  toggleVoiceDictation({
+    key: "compose",
+    button: $("btnComposeVoice"),
+    labelEl: $("composeVoiceLabel"),
+    textarea: $("composeMessage"),
+    hintEl: $("composeStatusHint"),
+    getIdleHint: () => ""
+  });
+});
+
+$("btnComposeAi").addEventListener("click", async () => {
+  stopVoiceRecognition();
+  if (!ui.state?.settings?.geminiApiKey) {
+    showToast(
+      "Bitte hinterlege deinen Gemini API-Key in den Einstellungen.",
+      () => chrome.runtime.openOptionsPage(),
+      "Einstellungen"
+    );
+    return;
+  }
+
+  const subjectInput = $("composeSubject");
+  const msgInput = $("composeMessage");
+  const rawSubject = subjectInput.value.trim();
+  const rawNotes = msgInput.value.trim();
+
+  if (!rawNotes && !rawSubject) {
+    showToast("Bitte diktiere oder tippe zuerst kurze Stichworte.");
+    return;
+  }
+
+  ui.previousComposeSnapshot = {
+    subject: subjectInput.value,
+    body: msgInput.value
+  };
+
+  const btn = $("btnComposeAi");
+  btn.disabled = true;
+  $("composeAiLabel").textContent = "Formuliert …";
+  $("composeStatusHint").textContent = "Gemini erstellt Entwurf …";
+
+  try {
+    const resp = await sendBg({
+      type: "GENERATE_AI_COMPOSE",
+      to: $("composeTo").value.trim(),
+      subject: rawSubject,
+      notes: rawNotes,
+      tone: $("composeToneSelect").value
+    });
+    if (!rawSubject && resp.subject) {
+      subjectInput.value = resp.subject;
+    }
+    msgInput.value = resp.body;
+    $("btnComposeUndoAi").classList.remove("hidden");
+    $("composeStatusHint").textContent = !rawSubject && resp.subject ? "Entwurf inkl. Betreff fertig" : "Entwurf fertig";
+    showToast("Nachricht ausformuliert");
+  } catch (err) {
+    $("composeStatusHint").textContent = "";
+    if (err.message === "NO_GEMINI_KEY") {
+      showToast(
+        "Bitte Gemini API-Key in den Einstellungen hinterlegen.",
+        () => chrome.runtime.openOptionsPage(),
+        "Einstellungen"
+      );
+    } else {
+      showToast(err.message);
+    }
+  } finally {
+    btn.disabled = false;
+    $("composeAiLabel").textContent = "Ausformulieren";
+  }
+});
+
+$("btnComposeUndoAi").addEventListener("click", () => {
+  if (!ui.previousComposeSnapshot) return;
+  $("composeSubject").value = ui.previousComposeSnapshot.subject;
+  $("composeMessage").value = ui.previousComposeSnapshot.body;
+  ui.previousComposeSnapshot = null;
+  $("btnComposeUndoAi").classList.add("hidden");
+  $("composeStatusHint").textContent = "";
+  showToast("Zurück zu deinen Stichworten");
+});
+
 $("composeForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  stopVoiceRecognition();
   const btn = $("btnSendCompose");
   btn.disabled = true;
   try {
@@ -630,6 +818,9 @@ $("composeForm").addEventListener("submit", async (e) => {
     });
     ui.state = resp.state;
     $("composeForm").reset();
+    ui.previousComposeSnapshot = null;
+    $("btnComposeUndoAi").classList.add("hidden");
+    $("composeStatusHint").textContent = "";
     switchView("inbox");
     renderAll();
     showToast(`E-Mail an ${resp.sentTo} gesendet`);
@@ -719,83 +910,21 @@ $("replyToneSelect").addEventListener("change", async (e) => {
   }
 });
 
-// Voice-to-Text (Web Speech API, de-DE)
+// Voice-to-Text in Schnellantwort (Web Speech API, de-DE)
 $("btnVoiceReply").addEventListener("click", () => {
-  if (ui.isRecording) {
-    stopVoiceRecognition();
-    showToast("Diktat beendet");
-    return;
-  }
-
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    showToast("Spracherkennung wird von diesem Browser nicht unterstützt.");
-    return;
-  }
-
-  const recognition = new SpeechRecognition();
-  recognition.lang = "de-DE";
-  recognition.continuous = true;
-  recognition.interimResults = true;
-
-  ui.recognition = recognition;
-  ui.voiceBaseText = $("quickReplyText").value.trim();
-
-  recognition.onstart = () => {
-    ui.isRecording = true;
-    $("btnVoiceReply").classList.add("recording");
-    $("voiceLabel").textContent = "Stopp";
-    $("replyFromHint").textContent = "Höre zu (de-DE) …";
-  };
-
-  recognition.onresult = (event) => {
-    let finalTranscript = "";
-    let interimTranscript = "";
-    for (let i = 0; i < event.results.length; i++) {
-      const part = event.results[i][0].transcript;
-      if (event.results[i].isFinal) {
-        finalTranscript += part;
-      } else {
-        interimTranscript += part;
-      }
-    }
-    const combined = `${finalTranscript}${interimTranscript}`.trim();
-    $("quickReplyText").value = ui.voiceBaseText ? `${ui.voiceBaseText} ${combined}` : combined;
-    updateAiButtonLabel();
-  };
-
-  recognition.onerror = (event) => {
-    stopVoiceRecognition();
-    const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
-    const acc = mail ? getAccount(mail.accountId) : null;
-    $("replyFromHint").textContent = `Über ${acc?.email || ""}`;
-
-    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-      showToast(
-        "Mikrofon bitte einmal in den Einstellungen freigeben.",
-        () => chrome.runtime.openOptionsPage(),
-        "Freigeben"
-      );
-    } else if (event.error === "no-speech") {
-      showToast("Keine Sprache erkannt.");
-    } else if (event.error !== "aborted") {
-      showToast(`Spracheingabe-Fehler: ${event.error}`);
-    }
-  };
-
-  recognition.onend = () => {
-    stopVoiceRecognition();
-    const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
-    const acc = mail ? getAccount(mail.accountId) : null;
-    $("replyFromHint").textContent = `Über ${acc?.email || ""}`;
-  };
-
-  try {
-    recognition.start();
-  } catch (err) {
-    stopVoiceRecognition();
-    showToast(err.message || "Spracheingabe konnte nicht gestartet werden.");
-  }
+  toggleVoiceDictation({
+    key: "reply",
+    button: $("btnVoiceReply"),
+    labelEl: $("voiceLabel"),
+    textarea: $("quickReplyText"),
+    hintEl: $("replyFromHint"),
+    getIdleHint: () => {
+      const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
+      const acc = mail ? getAccount(mail.accountId) : null;
+      return `Über ${acc?.email || ""}`;
+    },
+    onChange: updateAiButtonLabel
+  });
 });
 
 // Gemini KI-Antwort / Stichworte ausformulieren

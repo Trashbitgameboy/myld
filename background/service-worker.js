@@ -29,7 +29,11 @@ import {
   untrashGmailMessage,
   sendGmailMessage
 } from "../lib/gmail-api.js";
-import { generateGeminiReply } from "../lib/ai-api.js";
+import {
+  generateGeminiReply,
+  generateGeminiCompose,
+  listGeminiModels
+} from "../lib/ai-api.js";
 
 const POLL_ALARM_NAME = "myld-poll";
 const ACCOUNT_COLORS = ["#56CFE1", "#F4A261", "#2FA9A0", "#C23A5B", "#8B5CF6", "#D97706"];
@@ -297,6 +301,7 @@ async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
 
   const draft = await generateGeminiReply({
     apiKey: settings.geminiApiKey,
+    model: settings.geminiModel,
     sender: mail.sender,
     subject: mail.subject,
     mailBody: mail.body || mail.snippet,
@@ -305,6 +310,25 @@ async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
   });
 
   return { draft };
+}
+
+async function handleGenerateAiCompose({ to, subject, notes, tone }) {
+  const settings = await getSettings();
+  const result = await generateGeminiCompose({
+    apiKey: settings.geminiApiKey,
+    model: settings.geminiModel,
+    to: to || "",
+    subject: subject || "",
+    notes: notes || "",
+    tone: tone || settings.aiTone || "locker"
+  });
+  return result;
+}
+
+async function handleListGeminiModels({ apiKey }) {
+  const settings = await getSettings();
+  const models = await listGeminiModels(apiKey || settings.geminiApiKey);
+  return { models };
 }
 
 // Lifecycle Hooks
@@ -357,6 +381,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "GENERATE_AI_REPLY": {
         const result = await handleGenerateAiReply(message);
+        return { ok: true, ...result };
+      }
+
+      case "GENERATE_AI_COMPOSE": {
+        const result = await handleGenerateAiCompose(message);
+        return { ok: true, ...result };
+      }
+
+      case "LIST_GEMINI_MODELS": {
+        const result = await handleListGeminiModels(message);
         return { ok: true, ...result };
       }
 

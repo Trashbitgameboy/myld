@@ -42,8 +42,8 @@
 
 ## 3. Voice-to-Text & Gemini KI-Antworten (optional)
 
-1. **Mikrofon freigeben:** Öffne die Myld-Einstellungen und klicke unter **KI-Antworten & Spracheingabe** einmal auf **🎙 Mikrofon freigeben**. Danach funktioniert das Diktieren direkt in der Schnellantwort im Popup (`de-DE`).
-2. **Gemini API-Key hinterlegen:** Erstelle unter https://aistudio.google.com/apikey einen kostenlosen API-Key, trage ihn in den Myld-Einstellungen ein und speichere. Im Popup kannst du anschließend diktierte oder getippte Stichworte per **✨ Ausformulieren** im gewählten Tonfall (*Locker*, *Professionell* oder *Kurz*) fertig formulieren lassen.
+1. **Mikrofon freigeben:** Öffne die Myld-Einstellungen und klicke unter **KI-Antworten & Spracheingabe** einmal auf **🎙 Mikrofon freigeben**. Danach funktioniert das Diktieren in Antworten und beim Verfassen neuer E-Mails (`de-DE`).
+2. **Gemini API-Key & Modell wählen:** Erstelle unter https://aistudio.google.com/apikey einen kostenlosen API-Key, trage ihn in den Myld-Einstellungen ein und wähle dein gewünschtes Gemini-Modell (Standard: `gemini-flash-latest`; über **↻ Modelle laden** kannst du jederzeit alle aktuell für deinen Key verfügbaren Modelle abrufen). Im Popup kannst du anschließend diktierte oder getippte Stichworte per **✨ Ausformulieren** (inkl. automatischem Betreff bei neuen E-Mails) fertig formulieren lassen.
 
 ---
 
@@ -60,7 +60,7 @@ myld/
 │   ├── storage.js             # Konten, Einstellungen & lokaler Mail-Cache
 │   ├── oauth.js               # Google OAuth2 & PKCE
 │   ├── gmail-api.js           # Gmail REST API v1 Client
-│   └── ai-api.js              # Google Gemini API Client (gemini-2.5-flash)
+│   └── ai-api.js              # Google Gemini API Client (gemini-flash-latest + Modellabruf)
 ├── popup/
 │   ├── popup.html             # Posteingang, Detailansicht, Schnellantwort & Compose
 │   ├── popup.css

@@ -99,6 +99,39 @@ function showStatus(text, type = "success") {
   }, 5000);
 }
 
+const PRESET_GEMINI_MODELS = [
+  { id: "gemini-flash-latest", label: "gemini-flash-latest (immer aktuelles Flash)" },
+  { id: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest (schnell & sparsam)" },
+  { id: "gemini-3-flash-preview", label: "gemini-3-flash-preview" }
+];
+
+function populateModelSelect(selectedModel, extraModels = []) {
+  const select = $("geminiModelSelect");
+  if (!select) return;
+
+  const seen = new Set();
+  const options = [];
+
+  for (const m of PRESET_GEMINI_MODELS) {
+    seen.add(m.id);
+    options.push(m);
+  }
+  for (const m of extraModels) {
+    if (!seen.has(m.id)) {
+      seen.add(m.id);
+      options.push({ id: m.id, label: m.id });
+    }
+  }
+  if (selectedModel && !seen.has(selectedModel)) {
+    options.unshift({ id: selectedModel, label: selectedModel });
+  }
+
+  select.innerHTML = options
+    .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`)
+    .join("");
+  select.value = selectedModel || "gemini-flash-latest";
+}
+
 async function renderPage() {
   const [settings, accounts] = await Promise.all([getSettings(), getAccounts()]);
   applyAppearance(settings);
@@ -107,6 +140,7 @@ async function renderPage() {
   $("googleClientId").value = settings.googleClientId || "";
   $("googleClientSecret").value = settings.googleClientSecret || "";
   $("geminiApiKey").value = settings.geminiApiKey || "";
+  populateModelSelect(settings.geminiModel || "gemini-flash-latest");
   $("aiToneSelect").value = settings.aiTone || "locker";
   $("pollInterval").value = String(settings.pollIntervalMinutes || 1);
   $("badgeScope").value = settings.badgeScope || "all";
@@ -279,12 +313,37 @@ $("aiForm").addEventListener("submit", async (e) => {
       type: "UPDATE_SETTINGS",
       settings: {
         geminiApiKey: $("geminiApiKey").value.trim(),
+        geminiModel: $("geminiModelSelect").value,
         aiTone: $("aiToneSelect").value
       }
     });
     showStatus("KI-Einstellungen gespeichert.");
   } catch (err) {
     showStatus(err.message, "error");
+  }
+});
+
+$("btnLoadModels").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const apiKey = $("geminiApiKey").value.trim();
+  if (!apiKey) {
+    showStatus("Bitte trage zuerst deinen Gemini API-Key ein.", "error");
+    return;
+  }
+
+  btn.disabled = true;
+  $("modelStatusHint").textContent = "Lade verfügbare Modelle von Google …";
+  try {
+    const resp = await sendBg({ type: "LIST_GEMINI_MODELS", apiKey });
+    const currentVal = $("geminiModelSelect").value;
+    populateModelSelect(currentVal, resp.models || []);
+    $("modelStatusHint").textContent = `${resp.models.length} verfügbare Gemini-Modelle geladen.`;
+    showStatus("Verfügbare Gemini-Modelle geladen.");
+  } catch (err) {
+    $("modelStatusHint").textContent = "Modelle konnten nicht geladen werden.";
+    showStatus(err.message, "error");
+  } finally {
+    btn.disabled = false;
   }
 });
 

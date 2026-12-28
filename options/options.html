@@ -104,7 +104,7 @@
     <section class="card">
       <h2>KI-Antworten &amp; Spracheingabe</h2>
       <p class="muted">
-        Diktiere kurze Stichworte in der Schnellantwort und lass sie von Google Gemini (<code class="inline-code">gemini-2.5-flash</code>) sauber ausformulieren.
+        Diktiere kurze Stichworte in Antworten oder neuen E-Mails und lass sie von Google Gemini sauber ausformulieren.
       </p>
 
       <form id="aiForm" class="form-stack">
@@ -116,9 +116,18 @@
           <input id="geminiApiKey" type="password" placeholder="AIzaSy..." autocomplete="off" />
         </div>
 
+        <div class="field">
+          <label for="geminiModelSelect">Gemini-Modell</label>
+          <div class="copy-row">
+            <select id="geminiModelSelect" style="flex:1;"></select>
+            <button id="btnLoadModels" type="button" class="outline-btn">↻ Modelle laden</button>
+          </div>
+          <span id="modelStatusHint" class="muted">Standard: gemini-flash-latest (automatisch das aktuelle Flash-Modell).</span>
+        </div>
+
         <div class="setting-row">
           <div>
-            <strong>Standard-Tonfall für KI-Antworten</strong>
+            <strong>Standard-Tonfall für KI-Texte</strong>
             <div class="muted">Kann im Popup jederzeit pro E-Mail umgestellt werden.</div>
           </div>
           <select id="aiToneSelect">
