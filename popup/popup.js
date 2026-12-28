@@ -198,7 +198,10 @@ async function toggleVoiceDictation({ key, button, labelEl, textarea, hintEl, ge
 
   let recorder;
   try {
-    recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+    const recOpts = chosenMime
+      ? { mimeType: chosenMime, audioBitsPerSecond: 24000 }
+      : { audioBitsPerSecond: 24000 };
+    recorder = new MediaRecorder(stream, recOpts);
   } catch (err) {
     stream.getTracks().forEach((t) => t.stop());
     showToast(`Aufnahme konnte nicht gestartet werden: ${err.message}`);
