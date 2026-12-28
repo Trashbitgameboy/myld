@@ -21,18 +21,20 @@
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fbfbfa, #292929);
-  --side: light-dark(#f1f1ef, #222222);
+  --side: light-dark(#f1f1ef, #212121);
   --ground: var(--bg);
   --paper: var(--bg);
   --text: light-dark(#1f1f1f, #ececec);
-  --muted: light-dark(#77756f, #8f8f8f);
+  --muted: light-dark(#77756f, #9a9a9a);
   --error: light-dark(#a1423a, #f0a39b);
   --success: light-dark(#2a7d5c, #6ee7b7);
   --warning: light-dark(#b4691e, #f4a261);
   --hover: color-mix(in srgb, var(--text) 7%, transparent);
   --selected: color-mix(in srgb, var(--text) 12%, transparent);
-  --line: color-mix(in srgb, var(--text) 11%, transparent);
-  --accent: var(--text);
+  --line: color-mix(in srgb, var(--text) 14%, transparent);
+  --accent: light-dark(#0f7b80, #56cfe1);
+  --unread-bg: color-mix(in srgb, var(--accent) 11%, var(--paper));
+  --unread-border: var(--accent);
   --radius: 4px;
   --card-radius: 8px;
   --skin-font: Consolas, "Cascadia Mono", ui-monospace, monospace;
@@ -55,8 +57,10 @@
   --side: var(--ground);
   --text: light-dark(#16201f, #e9efee);
   --muted: light-dark(#5d6b69, #92a19f);
-  --line: light-dark(#d5dcdb, #3a4443);
+  --line: light-dark(#cfd8d7, #3a4443);
   --accent: light-dark(#0d8273, #62cdbb);
+  --unread-bg: light-dark(#eef8f6, #243635);
+  --unread-border: var(--accent);
   --radius: 10px;
   --card-radius: 16px;
 }
@@ -66,13 +70,15 @@
   --skin-font: Outfit, system-ui, sans-serif;
   --h: 195;
   --ground: light-dark(oklch(0.9 0.03 var(--h)), oklch(0.2 0.022 var(--h)));
-  --paper: light-dark(oklch(0.975 0.025 var(--h)), oklch(0.315 0.045 var(--h)));
+  --paper: light-dark(oklch(0.975 0.025 var(--h)), oklch(0.28 0.035 var(--h)));
   --bg: var(--paper);
   --side: var(--ground);
   --text: light-dark(oklch(0.25 0.04 var(--h)), oklch(0.95 0.015 var(--h)));
   --muted: light-dark(oklch(0.47 0.05 var(--h)), oklch(0.76 0.04 var(--h)));
-  --line: light-dark(oklch(0.86 0.04 var(--h)), oklch(0.42 0.05 var(--h)));
-  --accent: light-dark(oklch(0.5 0.12 var(--h)), oklch(0.82 0.11 var(--h)));
+  --line: light-dark(oklch(0.84 0.045 var(--h)), oklch(0.4 0.045 var(--h)));
+  --accent: light-dark(oklch(0.5 0.13 var(--h)), oklch(0.82 0.12 var(--h)));
+  --unread-bg: light-dark(oklch(0.93 0.06 var(--h)), oklch(0.35 0.065 var(--h)));
+  --unread-border: var(--accent);
   --radius: 10px;
   --card-radius: 18px;
 }
@@ -81,13 +87,15 @@
 :root[data-skin="fokus"] {
   --skin-font: "Schibsted Grotesk", system-ui, sans-serif;
   --ground: light-dark(#ffffff, #1e1f22);
-  --paper: light-dark(#ffffff, #2b2d31);
+  --paper: light-dark(#ffffff, #26282c);
   --bg: var(--paper);
   --side: var(--ground);
   --text: light-dark(#1b1c1f, #f0f0f2);
   --muted: light-dark(#66686f, #9a9ca5);
-  --line: light-dark(#dfe0e4, #45474e);
+  --line: light-dark(#dcdde2, #3f4148);
   --accent: light-dark(#c23a5b, #ff93a8);
+  --unread-bg: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  --unread-border: var(--accent);
   --radius: 8px;
   --card-radius: 10px;
 }

@@ -43,9 +43,19 @@ function getAccount(accountId) {
   return ui.state?.accounts?.find((a) => a.id === accountId) || null;
 }
 
+const ZETTEL_HUES = [195, 150, 110, 75, 45, 20, 330, 300, 255];
+
+function hueForMail(mail) {
+  const email = String(mail.senderEmail || "");
+  const key = (email.includes("@") ? email.split("@")[1] : mail.sender || "mail").toLowerCase();
+  const hash = [...key].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return ZETTEL_HUES[hash % ZETTEL_HUES.length];
+}
+
 function applyAppearance(settings) {
   const skin = settings?.skin || "klassisch";
   document.documentElement.setAttribute("data-skin", skin);
+  document.documentElement.style.setProperty("--h", String(settings?.zettelHue ?? 195));
 
   const theme = settings?.theme || "system";
   if (theme === "light" || theme === "dark") {
@@ -232,9 +242,10 @@ function renderMailList() {
     .map((mail) => {
       const acc = getAccount(mail.accountId);
       const accColor = acc?.color || "#56CFE1";
+      const zettelHue = hueForMail(mail);
 
       return `
-        <article class="mail-row ${mail.unread ? "unread" : ""}" data-mail-id="${escapeHtml(mail.id)}" data-account-id="${escapeHtml(mail.accountId)}">
+        <article class="mail-row ${mail.unread ? "unread" : "read"}" style="--n:${zettelHue}" data-mail-id="${escapeHtml(mail.id)}" data-account-id="${escapeHtml(mail.accountId)}">
           <div class="mail-top">
             <div class="sender-wrap">
               ${
@@ -245,6 +256,7 @@ function renderMailList() {
                     : ""
               }
               <span class="mail-sender truncate">${escapeHtml(mail.sender)}</span>
+              ${mail.unread ? '<span class="unread-pill">NEU</span>' : ""}
             </div>
             <span class="mail-time tabular-nums">${escapeHtml(mail.time)}</span>
           </div>
@@ -493,7 +505,11 @@ function renderQuickSettings() {
     });
   }
 
-  $("skinSelect").value = ui.state?.settings?.skin || "klassisch";
+  const skin = ui.state?.settings?.skin || "klassisch";
+  $("skinSelect").value = skin;
+  $("zettelHueSelect").value = String(ui.state?.settings?.zettelHue ?? 195);
+  $("zettelHueRow").classList.toggle("hidden", skin !== "zettel");
+  $("themeSelect").value = ui.state?.settings?.theme || "system";
   $("pollInterval").value = String(ui.state?.settings?.pollIntervalMinutes || 1);
   $("badgeScope").value = ui.state?.settings?.badgeScope || "all";
 }
@@ -654,7 +670,28 @@ $("skinSelect").addEventListener("change", async (e) => {
   });
   ui.state = resp.state;
   applyAppearance(ui.state.settings);
+  $("zettelHueRow").classList.toggle("hidden", e.target.value !== "zettel");
   showToast("Skin gespeichert");
+});
+
+$("zettelHueSelect").addEventListener("change", async (e) => {
+  const resp = await sendBg({
+    type: "UPDATE_SETTINGS",
+    settings: { zettelHue: Number(e.target.value) }
+  });
+  ui.state = resp.state;
+  applyAppearance(ui.state.settings);
+  showToast("Zettel-Farbe gespeichert");
+});
+
+$("themeSelect").addEventListener("change", async (e) => {
+  const resp = await sendBg({
+    type: "UPDATE_SETTINGS",
+    settings: { theme: e.target.value }
+  });
+  ui.state = resp.state;
+  applyAppearance(ui.state.settings);
+  showToast("Farbmodus gespeichert");
 });
 
 $("pollInterval").addEventListener("change", async (e) => {

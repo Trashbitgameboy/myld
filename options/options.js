@@ -31,9 +31,23 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+const ZETTEL_HUES = [
+  [195, "Türkis"],
+  [150, "Grün"],
+  [110, "Oliv"],
+  [75, "Gelb"],
+  [45, "Orange"],
+  [20, "Rot"],
+  [330, "Rosa"],
+  [300, "Violett"],
+  [255, "Blau"]
+];
+
 function applyAppearance(settings) {
   const skin = settings?.skin || "klassisch";
+  const hue = Number(settings?.zettelHue ?? 195);
   document.documentElement.setAttribute("data-skin", skin);
+  document.documentElement.style.setProperty("--h", String(hue));
 
   const theme = settings?.theme || "system";
   if (theme === "light" || theme === "dark") {
@@ -48,6 +62,29 @@ function applyAppearance(settings) {
 
   document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.themeOpt === theme));
+  });
+
+  const hueBox = $("zettelHueBox");
+  hueBox.classList.toggle("hidden", skin !== "zettel");
+  const swatches = $("zettelSwatches");
+  swatches.innerHTML = ZETTEL_HUES.map(
+    ([val, name]) => `
+      <button type="button" class="swatch-btn" data-hue-opt="${val}" aria-pressed="${val === hue}">
+        <span class="swatch-dot" style="background:light-dark(oklch(0.78 0.13 ${val}), oklch(0.62 0.11 ${val}))"></span>
+        <span>${name}</span>
+      </button>
+    `
+  ).join("");
+
+  swatches.querySelectorAll("[data-hue-opt]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const resp = await sendBg({
+        type: "UPDATE_SETTINGS",
+        settings: { zettelHue: Number(btn.dataset.hueOpt) }
+      });
+      applyAppearance(resp.settings);
+      showStatus("Zettel-Farbe gespeichert.");
+    });
   });
 }
 
