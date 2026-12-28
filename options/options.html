@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Myld – Einstellungen & Konten</title>
+  <title>Myld – Einstellungen & Gmail-Konten</title>
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
@@ -18,7 +18,7 @@
         </span>
         <div>
           <h1>Myld Einstellungen</h1>
-          <p class="muted">Verbinde mehrere Gmail- und Outlook-Konten über offizielle OAuth2-APIs.</p>
+          <p class="muted">Verbinde mehrere Gmail-Konten über die offizielle Google Gmail API (OAuth2).</p>
         </div>
       </div>
     </header>
@@ -29,7 +29,7 @@
     <section class="card">
       <h2>1. Redirect-URI deiner Erweiterung</h2>
       <p class="muted">
-        Trage genau diese URL in der Google Cloud Console (Webanwendung) und in Microsoft Entra ID (Single-Page-Anwendung) als Weiterleitungs-URI ein:
+        Trage genau diese URL in der Google Cloud Console (OAuth-Client-ID vom Typ „Webanwendung“) als autorisierte Weiterleitungs-URI ein:
       </p>
       <div class="copy-row">
         <input id="redirectUriInput" type="text" readonly />
@@ -37,10 +37,10 @@
       </div>
     </section>
 
-    <!-- OAuth2 Credentials -->
+    <!-- Google OAuth2 Credentials -->
     <section class="card">
-      <h2>2. OAuth2 Client-IDs hinterlegen</h2>
-      <form id="credentialsForm" class="form-grid">
+      <h2>2. Google OAuth2-Zugangsdaten hinterlegen</h2>
+      <form id="credentialsForm" class="form-stack">
         <div class="provider-box">
           <div class="provider-head">
             <span class="provider-dot gmail"></span>
@@ -56,42 +56,22 @@
           </div>
         </div>
 
-        <div class="provider-box">
-          <div class="provider-head">
-            <span class="provider-dot outlook"></span>
-            <h3>Microsoft Graph (Outlook / M365)</h3>
-          </div>
-          <div class="field">
-            <label for="microsoftClientId">Anwendungs-ID (Client-ID)</label>
-            <input id="microsoftClientId" type="text" placeholder="00000000-0000-0000-0000-000000000000" />
-          </div>
-          <div class="field">
-            <label for="microsoftTenantId">Mandanten-ID (Standard: common für Privat + Geschäftskonten)</label>
-            <input id="microsoftTenantId" type="text" placeholder="common" />
-          </div>
-        </div>
-
         <div class="form-actions">
           <button type="submit" class="primary-btn">API-Daten speichern</button>
         </div>
       </form>
     </section>
 
-    <!-- Connected Accounts -->
+    <!-- Connected Gmail Accounts -->
     <section class="card">
       <div class="card-head">
         <div>
-          <h2>3. Konten verbinden & verwalten</h2>
-          <p class="muted">Du kannst beliebig viele Gmail- und Outlook-Postfächer gleichzeitig verbinden.</p>
+          <h2>3. Gmail-Konten verbinden & verwalten</h2>
+          <p class="muted">Du kannst beliebig viele Gmail-Postfächer gleichzeitig verbinden.</p>
         </div>
         <div class="connect-buttons">
-          <button id="btnConnectGmail" type="button" class="secondary-btn">
-            <span class="provider-dot gmail"></span>
+          <button id="btnConnectGmail" type="button" class="primary-btn">
             <span>+ Gmail verbinden</span>
-          </button>
-          <button id="btnConnectOutlook" type="button" class="secondary-btn">
-            <span class="provider-dot outlook"></span>
-            <span>+ Outlook verbinden</span>
           </button>
         </div>
       </div>

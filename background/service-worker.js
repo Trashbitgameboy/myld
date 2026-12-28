@@ -1,7 +1,7 @@
 /**
- * Myld – Manifest V3 Background Service Worker
- * Verantwortlich für Hintergrund-Sync (chrome.alarms), OAuth2-Verbindungen,
- * API-Aktionen (Gmail & Outlook), Demo-Modus und das Live-Ungelesen-Badge.
+ * Myld – Manifest V3 Background Service Worker (Gmail Multi-Account)
+ * Verantwortlich für Hintergrund-Sync (chrome.alarms), Google OAuth2,
+ * Gmail API Aktionen, Demo-Modus und das Live-Ungelesen-Badge.
  */
 
 import {
@@ -17,7 +17,6 @@ import {
 } from "../lib/storage.js";
 import {
   connectGoogleAccount,
-  connectMicrosoftAccount,
   ensureValidAccessToken
 } from "../lib/oauth.js";
 import {
@@ -32,23 +31,13 @@ import {
   sendGmailMessage
 } from "../lib/gmail-api.js";
 import {
-  fetchOutlookProfile,
-  fetchOutlookInbox,
-  setOutlookReadState,
-  setOutlookStarState,
-  archiveOutlookMessage,
-  restoreOutlookMessageToInbox,
-  deleteOutlookMessage,
-  replyOutlookMessage,
-  sendOutlookMessage
-} from "../lib/outlook-api.js";
-import {
   ensureDemoState,
   resetDemoState,
   simulateIncomingDemoMail
 } from "../lib/mock-provider.js";
 
 const POLL_ALARM_NAME = "myld-poll";
+const ACCOUNT_COLORS = ["#EA4335", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
 
 async function schedulePollAlarm() {
   const settings = await getSettings();
@@ -57,8 +46,8 @@ async function schedulePollAlarm() {
   chrome.alarms.create(POLL_ALARM_NAME, { periodInMinutes: minutes });
 }
 
-function getAccountShortLabel(email, provider) {
-  const local = (email || "").split("@")[0] || provider;
+function getAccountShortLabel(email) {
+  const local = (email || "").split("@")[0] || "Gmail";
   return local.length > 14 ? `${local.slice(0, 12)}…` : local;
 }
 
@@ -136,13 +125,7 @@ async function updateBadge() {
 async function syncRealAccount(account, settings) {
   try {
     const accessToken = await ensureValidAccessToken(account, settings);
-    if (account.provider === "gmail") {
-      return await fetchGmailInbox(accessToken, account, 25);
-    }
-    if (account.provider === "outlook") {
-      return await fetchOutlookInbox(accessToken, account, 25);
-    }
-    return { unreadCount: 0, messages: [] };
+    return await fetchGmailInbox(accessToken, account, 25);
   } catch (err) {
     const isAuthError = err?.message === "AUTH_EXPIRED";
     await upsertAccount({
@@ -175,7 +158,6 @@ async function syncAllAccounts() {
         messages: result.messages,
         updatedAt: Date.now()
       };
-      // Eventuellen früheren Fehler nach erfolgreichem Sync zurücksetzen
       if (acc.authError) {
         await upsertAccount({ ...acc, authError: null });
       }
@@ -190,26 +172,20 @@ async function syncAllAccounts() {
   return buildUiState();
 }
 
-async function handleConnectAccount(provider) {
+async function handleConnectGmailAccount() {
   const settings = await getSettings();
-  let tokens;
-  let profile;
+  const existing = await getAccounts();
 
-  if (provider === "gmail") {
-    tokens = await connectGoogleAccount(settings);
-    profile = await fetchGmailProfile(tokens.accessToken);
-  } else if (provider === "outlook") {
-    tokens = await connectMicrosoftAccount(settings);
-    profile = await fetchOutlookProfile(tokens.accessToken);
-  } else {
-    throw new Error("Unbekannter E-Mail-Anbieter.");
-  }
+  const tokens = await connectGoogleAccount(settings);
+  const profile = await fetchGmailProfile(tokens.accessToken);
+  const color = ACCOUNT_COLORS[existing.length % ACCOUNT_COLORS.length];
 
   const account = {
-    id: `${provider}-${profile.email.toLowerCase()}`,
-    provider,
+    id: `gmail-${profile.email.toLowerCase()}`,
+    provider: "gmail",
     email: profile.email,
-    label: getAccountShortLabel(profile.email, provider),
+    label: getAccountShortLabel(profile.email),
+    color,
     enabled: true,
     accessToken: tokens.accessToken,
     refreshToken: tokens.refreshToken,
@@ -219,13 +195,13 @@ async function handleConnectAccount(provider) {
 
   await upsertAccount(account);
 
-  // Sobald ein echtes Konto verbunden wurde, automatisch aus dem Demo-Modus wechseln
+  // Sobald ein echtes Gmail-Konto verbunden wurde, automatisch aus dem Demo-Modus wechseln
   if (settings.demoMode) {
     await saveSettings({ demoMode: false, activeAccountId: "all" });
   }
 
   const state = await syncAllAccounts();
-  return { account: { id: account.id, email: account.email, provider: account.provider }, state };
+  return { account: { id: account.id, email: account.email, provider: "gmail" }, state };
 }
 
 async function handleDemoMailAction({ action, mailId, accountId }) {
@@ -287,13 +263,7 @@ async function handleRealMailAction({ action, mailId, accountId, value }) {
       if (unreadMsgs.length === 0) continue;
 
       const token = await ensureValidAccessToken(acc, settings);
-      await Promise.all(
-        unreadMsgs.map((m) =>
-          acc.provider === "gmail"
-            ? setGmailReadState(token, m.id, false)
-            : setOutlookReadState(token, m.id, false)
-        )
-      );
+      await Promise.all(unreadMsgs.map((m) => setGmailReadState(token, m.id, false)));
       unreadMsgs.forEach((m) => {
         m.unread = false;
       });
@@ -315,57 +285,35 @@ async function handleRealMailAction({ action, mailId, accountId, value }) {
 
   if (action === "toggle-read" || action === "mark-read") {
     const nextUnread = action === "mark-read" ? false : value !== undefined ? Boolean(value) : !(msg?.unread ?? false);
-    if (acc.provider === "gmail") {
-      await setGmailReadState(token, mailId, nextUnread);
-    } else {
-      await setOutlookReadState(token, mailId, nextUnread);
-    }
+    await setGmailReadState(token, mailId, nextUnread);
     if (msg && msg.unread !== nextUnread) {
       msg.unread = nextUnread;
       entry.unreadCount = Math.max(0, Number(entry.unreadCount || 0) + (nextUnread ? 1 : -1));
     }
   } else if (action === "toggle-star") {
     const nextStarred = !(msg?.starred ?? false);
-    if (acc.provider === "gmail") {
-      await setGmailStarState(token, mailId, nextStarred);
-    } else {
-      await setOutlookStarState(token, mailId, nextStarred);
-    }
+    await setGmailStarState(token, mailId, nextStarred);
     if (msg) msg.starred = nextStarred;
   } else if (action === "archive") {
-    const res =
-      acc.provider === "gmail"
-        ? await archiveGmailMessage(token, mailId)
-        : await archiveOutlookMessage(token, mailId);
+    const res = await archiveGmailMessage(token, mailId);
     undoId = res?.newMessageId || mailId;
     if (msg?.unread) {
       entry.unreadCount = Math.max(0, Number(entry.unreadCount || 0) - 1);
     }
     entry.messages = entry.messages.filter((m) => m.id !== mailId);
   } else if (action === "unarchive") {
-    if (acc.provider === "gmail") {
-      await unarchiveGmailMessage(token, mailId);
-    } else {
-      await restoreOutlookMessageToInbox(token, mailId);
-    }
+    await unarchiveGmailMessage(token, mailId);
     await syncAllAccounts();
     return { state: await buildUiState() };
   } else if (action === "delete") {
-    const res =
-      acc.provider === "gmail"
-        ? await trashGmailMessage(token, mailId)
-        : await deleteOutlookMessage(token, mailId);
+    const res = await trashGmailMessage(token, mailId);
     undoId = res?.newMessageId || mailId;
     if (msg?.unread) {
       entry.unreadCount = Math.max(0, Number(entry.unreadCount || 0) - 1);
     }
     entry.messages = entry.messages.filter((m) => m.id !== mailId);
   } else if (action === "undelete") {
-    if (acc.provider === "gmail") {
-      await untrashGmailMessage(token, mailId);
-    } else {
-      await restoreOutlookMessageToInbox(token, mailId);
-    }
+    await untrashGmailMessage(token, mailId);
     await syncAllAccounts();
     return { state: await buildUiState() };
   }
@@ -400,18 +348,14 @@ async function handleSendReply({ accountId, mailId, text }) {
   if (!mail) throw new Error("Ursprungs-E-Mail nicht gefunden.");
 
   const token = await ensureValidAccessToken(acc, settings);
-  if (acc.provider === "gmail") {
-    const replySubject = mail.subject.toLowerCase().startsWith("re:") ? mail.subject : `Re: ${mail.subject}`;
-    await sendGmailMessage(token, {
-      to: mail.senderEmail,
-      subject: replySubject,
-      text,
-      threadId: mail.threadId,
-      inReplyTo: mail.messageIdHeader || null
-    });
-  } else {
-    await replyOutlookMessage(token, mailId, text);
-  }
+  const replySubject = mail.subject.toLowerCase().startsWith("re:") ? mail.subject : `Re: ${mail.subject}`;
+  await sendGmailMessage(token, {
+    to: mail.senderEmail,
+    subject: replySubject,
+    text,
+    threadId: mail.threadId,
+    inReplyTo: mail.messageIdHeader || null
+  });
 
   mail.replies = mail.replies || [];
   mail.replies.push({ text, time: nowTime });
@@ -430,11 +374,7 @@ async function handleSendMail({ accountId, to, subject, text }) {
   if (!acc) throw new Error("Absender-Konto nicht gefunden.");
 
   const token = await ensureValidAccessToken(acc, settings);
-  if (acc.provider === "gmail") {
-    await sendGmailMessage(token, { to, subject, text });
-  } else {
-    await sendOutlookMessage(token, { to, subject, text });
-  }
+  await sendGmailMessage(token, { to, subject, text });
 
   return { sentTo: to, state: await buildUiState() };
 }
@@ -491,7 +431,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case "CONNECT_ACCOUNT": {
-        const result = await handleConnectAccount(message.provider);
+        const result = await handleConnectGmailAccount();
         return { ok: true, ...result };
       }
 

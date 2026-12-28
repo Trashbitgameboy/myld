@@ -119,14 +119,14 @@ function renderAccountTabs() {
     {
       id: "all",
       label: "Alle",
-      provider: null,
-      email: "Alle verbundenen Postfächer",
+      color: null,
+      email: "Alle verbundenen Gmail-Postfächer",
       unread: getTotalUnread()
     },
     ...enabledAccounts.map((acc) => ({
       id: acc.id,
       label: acc.label || acc.email,
-      provider: acc.provider,
+      color: acc.color || "#EA4335",
       email: acc.email,
       unread: Number(ui.state.unreadByAccount?.[acc.id] || 0)
     }))
@@ -135,7 +135,7 @@ function renderAccountTabs() {
   container.innerHTML = tabs
     .map((tab) => {
       const active = ui.activeAccountId === tab.id ? "active" : "";
-      const dot = tab.provider ? `<span class="provider-dot ${tab.provider}"></span>` : "";
+      const dot = tab.color ? `<span class="provider-dot" style="background:${escapeHtml(tab.color)}"></span>` : "";
       const badge = tab.unread > 0 ? `<span class="tab-count tabular-nums">${tab.unread}</span>` : "";
       return `
         <button
@@ -189,8 +189,8 @@ function renderMailList() {
           <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
           <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
         </svg>
-        <p class="empty-title">Noch kein Konto verbunden</p>
-        <p>Öffne die Einstellungen, um Gmail- oder Outlook-Konten per OAuth2 zu verbinden oder den Demo-Modus zu aktivieren.</p>
+        <p class="empty-title">Noch kein Gmail-Konto verbunden</p>
+        <p>Öffne die Einstellungen, um Gmail-Konten per OAuth2 zu verbinden oder den Demo-Modus zu aktivieren.</p>
       </div>
     `;
     return;
@@ -225,7 +225,7 @@ function renderMailList() {
   list.innerHTML = filtered
     .map((mail) => {
       const acc = getAccount(mail.accountId);
-      const provider = acc?.provider || mail.provider || "gmail";
+      const accColor = acc?.color || "#EA4335";
       const initials = (mail.sender || "?")
         .split(/\s+/)
         .slice(0, 2)
@@ -237,7 +237,7 @@ function renderMailList() {
         <article class="mail-row ${mail.unread ? "unread" : ""}" data-mail-id="${escapeHtml(mail.id)}" data-account-id="${escapeHtml(mail.accountId)}">
           <div class="avatar-wrap">
             <div class="avatar">${escapeHtml(initials)}</div>
-            <span class="avatar-provider ${provider}" title="${provider === "gmail" ? "Gmail" : "Outlook"}: ${escapeHtml(acc?.email || "")}"></span>
+            <span class="avatar-provider" style="background:${escapeHtml(accColor)}" title="Gmail: ${escapeHtml(acc?.email || "")}"></span>
           </div>
 
           <div class="mail-content">
@@ -389,14 +389,14 @@ function renderDetail() {
   }
 
   const acc = getAccount(mail.accountId);
-  const provider = acc?.provider || mail.provider || "gmail";
+  const accColor = acc?.color || "#EA4335";
 
   const starBtn = $("btnDetailStar");
   starBtn.classList.toggle("starred", Boolean(mail.starred));
   starBtn.querySelector("svg").setAttribute("fill", mail.starred ? "currentColor" : "none");
 
   const webLink = $("btnDetailOpenWeb");
-  webLink.href = mail.webUrl || (provider === "gmail" ? "https://mail.google.com/" : "https://outlook.live.com/");
+  webLink.href = mail.webUrl || "https://mail.google.com/";
 
   $("replyFromHint").textContent = `Antworten über ${acc?.email || ""}`;
 
@@ -439,8 +439,8 @@ function renderDetail() {
         <div style="text-align:right; flex-shrink:0;">
           <div class="muted tabular-nums">${escapeHtml(mail.time)}</div>
           <div class="detail-provider-tag">
-            <span class="provider-dot ${provider}"></span>
-            <span>${provider === "gmail" ? "Gmail" : "Outlook"}</span>
+            <span class="provider-dot" style="background:${escapeHtml(accColor)}"></span>
+            <span>${escapeHtml(acc?.label || "Gmail")}</span>
           </div>
         </div>
       </div>
@@ -458,7 +458,7 @@ function renderComposeAccounts() {
   select.innerHTML = enabled
     .map(
       (acc) =>
-        `<option value="${escapeHtml(acc.id)}">${acc.provider === "gmail" ? "Gmail" : "Outlook"} · ${escapeHtml(acc.email)}</option>`
+        `<option value="${escapeHtml(acc.id)}">Gmail · ${escapeHtml(acc.email)}</option>`
     )
     .join("");
 
@@ -479,10 +479,10 @@ function renderQuickSettings() {
         (acc) => `
           <div class="account-item">
             <div class="account-item-info">
-              <span class="provider-dot ${acc.provider}"></span>
+              <span class="provider-dot" style="background:${escapeHtml(acc.color || "#EA4335")}"></span>
               <div class="truncate">
                 <div class="account-item-email truncate">${escapeHtml(acc.email)}</div>
-                <div class="account-item-provider">${acc.provider === "gmail" ? "Gmail API" : "Microsoft Graph"}${acc.isDemo ? " · Demo" : ""}</div>
+                <div class="account-item-provider">Gmail API${acc.isDemo ? " · Demo" : ""}</div>
               </div>
             </div>
             <input type="checkbox" data-toggle-acc="${escapeHtml(acc.id)}" ${acc.enabled ? "checked" : ""} />

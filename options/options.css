@@ -9,7 +9,6 @@
   --danger: #dc2626;
   --success: #16a34a;
   --gmail: #ea4335;
-  --outlook: #0078d4;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -156,10 +155,10 @@ body {
   font-size: 12.5px;
 }
 
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   margin-top: 12px;
 }
 
@@ -195,10 +194,6 @@ body {
 
 .provider-dot.gmail {
   background: var(--gmail);
-}
-
-.provider-dot.outlook {
-  background: var(--outlook);
 }
 
 .field {

@@ -1,5 +1,5 @@
 /**
- * Myld – Options Page Controller
+ * Myld – Options Page Controller (Gmail Multi-Account)
  */
 
 import { getAccounts, getSettings } from "../lib/storage.js";
@@ -57,8 +57,6 @@ async function renderPage() {
   $("redirectUriInput").value = getRedirectUri();
   $("googleClientId").value = settings.googleClientId || "";
   $("googleClientSecret").value = settings.googleClientSecret || "";
-  $("microsoftClientId").value = settings.microsoftClientId || "";
-  $("microsoftTenantId").value = settings.microsoftTenantId || "common";
 
   $("pollInterval").value = String(settings.pollIntervalMinutes || 1);
   $("badgeScope").value = settings.badgeScope || "all";
@@ -69,7 +67,7 @@ async function renderPage() {
   if (accounts.length === 0) {
     list.innerHTML = `
       <div class="account-row">
-        <span class="muted">Noch keine echten Konten verbunden. Trage oben eine Google- oder Microsoft-Client-ID ein und klicke auf „+ Gmail verbinden“ oder „+ Outlook verbinden“.</span>
+        <span class="muted">Noch kein Gmail-Konto verbunden. Trage oben deine Google Client-ID ein und klicke auf „+ Gmail verbinden“.</span>
       </div>
     `;
     return;
@@ -80,10 +78,10 @@ async function renderPage() {
       (acc) => `
         <div class="account-row">
           <div class="account-left">
-            <span class="provider-dot ${acc.provider}"></span>
+            <span class="provider-dot" style="background:${escapeHtml(acc.color || "#EA4335")}"></span>
             <div>
               <div><strong>${escapeHtml(acc.email)}</strong></div>
-              <div class="muted">${acc.provider === "gmail" ? "Gmail API (OAuth2)" : "Microsoft Graph API (OAuth2)"}</div>
+              <div class="muted">Gmail API (OAuth2)</div>
               ${acc.authError ? `<div class="account-error">${escapeHtml(acc.authError)}</div>` : ""}
             </div>
           </div>
@@ -150,32 +148,28 @@ $("credentialsForm").addEventListener("submit", async (e) => {
       type: "UPDATE_SETTINGS",
       settings: {
         googleClientId: $("googleClientId").value.trim(),
-        googleClientSecret: $("googleClientSecret").value.trim(),
-        microsoftClientId: $("microsoftClientId").value.trim(),
-        microsoftTenantId: $("microsoftTenantId").value.trim() || "common"
+        googleClientSecret: $("googleClientSecret").value.trim()
       }
     });
-    showStatus("API-Zugangsdaten gespeichert.");
+    showStatus("Google API-Daten gespeichert.");
   } catch (err) {
     showStatus(err.message, "error");
   }
 });
 
-async function connectProvider(provider, button) {
+$("btnConnectGmail").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
   button.disabled = true;
   try {
-    // Vorher aktuelle Formularwerte sicherheitshalber speichern
     await sendBg({
       type: "UPDATE_SETTINGS",
       settings: {
         googleClientId: $("googleClientId").value.trim(),
-        googleClientSecret: $("googleClientSecret").value.trim(),
-        microsoftClientId: $("microsoftClientId").value.trim(),
-        microsoftTenantId: $("microsoftTenantId").value.trim() || "common"
+        googleClientSecret: $("googleClientSecret").value.trim()
       }
     });
 
-    const resp = await sendBg({ type: "CONNECT_ACCOUNT", provider });
+    const resp = await sendBg({ type: "CONNECT_ACCOUNT" });
     await renderPage();
     showStatus(`${resp.account.email} erfolgreich verbunden!`);
   } catch (err) {
@@ -183,10 +177,7 @@ async function connectProvider(provider, button) {
   } finally {
     button.disabled = false;
   }
-}
-
-$("btnConnectGmail").addEventListener("click", (e) => connectProvider("gmail", e.currentTarget));
-$("btnConnectOutlook").addEventListener("click", (e) => connectProvider("outlook", e.currentTarget));
+});
 
 $("pollInterval").addEventListener("change", async (e) => {
   await sendBg({ type: "UPDATE_SETTINGS", settings: { pollIntervalMinutes: Number(e.target.value) } });
