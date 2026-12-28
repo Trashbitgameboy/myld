@@ -685,6 +685,8 @@ button:disabled {
   color: var(--text);
   font-size: 11.5px;
   gap: 4px;
+  flex: none;
+  white-space: nowrap;
 }
 
 .tool-btn svg {
@@ -714,6 +716,8 @@ button:disabled {
 }
 
 .tone-select {
+  width: auto;
+  max-width: 122px;
   height: 26px;
   padding: 0 6px;
   border: 1px solid var(--line);
@@ -778,7 +782,7 @@ button:disabled {
 }
 
 .field input,
-.field select,
+.field select:not(.tone-select),
 .field textarea {
   width: 100%;
   padding: 6px 8px;
