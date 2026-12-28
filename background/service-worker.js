@@ -32,6 +32,7 @@ import {
 import {
   generateGeminiReply,
   generateGeminiCompose,
+  transcribeAudioWithGemini,
   listGeminiModels
 } from "../lib/ai-api.js";
 
@@ -325,6 +326,17 @@ async function handleGenerateAiCompose({ to, subject, notes, tone }) {
   return result;
 }
 
+async function handleTranscribeAudio({ audioBase64, mimeType }) {
+  const settings = await getSettings();
+  const text = await transcribeAudioWithGemini({
+    apiKey: settings.geminiApiKey,
+    model: settings.geminiModel,
+    audioBase64,
+    mimeType
+  });
+  return { text };
+}
+
 async function handleListGeminiModels({ apiKey }) {
   const settings = await getSettings();
   const models = await listGeminiModels(apiKey || settings.geminiApiKey);
@@ -386,6 +398,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "GENERATE_AI_COMPOSE": {
         const result = await handleGenerateAiCompose(message);
+        return { ok: true, ...result };
+      }
+
+      case "TRANSCRIBE_AUDIO": {
+        const result = await handleTranscribeAudio(message);
         return { ok: true, ...result };
       }
 

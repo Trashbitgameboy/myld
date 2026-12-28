@@ -11,12 +11,16 @@ const ui = {
   selectedMailId: null,
   lastUndo: null,
   toastTimer: null,
-  recognition: null,
+  mediaRecorder: null,
+  mediaStream: null,
+  audioChunks: [],
+  recordingTimer: null,
+  recordingSeconds: 0,
+  cancelNextRecording: false,
   isRecording: false,
   recordingTarget: null,
   activeVoiceBtn: null,
   activeVoiceLabel: null,
-  voiceBaseText: "",
   previousRawReply: null,
   previousComposeSnapshot: null
 };
@@ -91,102 +95,207 @@ function showToast(message, actionFn = null, actionLabel = "Rückgängig") {
   }, 5000);
 }
 
-function stopVoiceRecognition() {
-  if (ui.recognition && ui.isRecording) {
-    try {
-      ui.recognition.stop();
-    } catch {
-      // Ignorieren
-    }
-  }
-  ui.isRecording = false;
-  ui.recordingTarget = null;
-  if (ui.activeVoiceBtn) ui.activeVoiceBtn.classList.remove("recording");
-  if (ui.activeVoiceLabel) ui.activeVoiceLabel.textContent = "Diktieren";
-  ui.activeVoiceBtn = null;
-  ui.activeVoiceLabel = null;
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Audiodaten konnten nicht gelesen werden."));
+    reader.readAsDataURL(blob);
+  });
 }
 
-function toggleVoiceDictation({ key, button, labelEl, textarea, hintEl, getIdleHint, onChange }) {
+function formatRecDuration(sec) {
+  const m = Math.floor(sec / 60);
+  const s = String(sec % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function cleanupMediaStream() {
+  clearInterval(ui.recordingTimer);
+  ui.recordingTimer = null;
+  if (ui.mediaStream) {
+    ui.mediaStream.getTracks().forEach((t) => t.stop());
+    ui.mediaStream = null;
+  }
+}
+
+function stopVoiceRecognition(cancel = true) {
+  ui.cancelNextRecording = Boolean(cancel);
+  clearInterval(ui.recordingTimer);
+  ui.recordingTimer = null;
+
+  if (ui.mediaRecorder && ui.mediaRecorder.state !== "inactive") {
+    try {
+      ui.mediaRecorder.stop();
+    } catch {
+      cleanupMediaStream();
+    }
+  } else {
+    cleanupMediaStream();
+  }
+
+  ui.isRecording = false;
+  ui.recordingTarget = null;
+  if (ui.activeVoiceBtn) {
+    ui.activeVoiceBtn.classList.remove("recording");
+    if (cancel) ui.activeVoiceBtn.disabled = false;
+  }
+  if (cancel && ui.activeVoiceLabel) {
+    ui.activeVoiceLabel.textContent = "Diktieren";
+  }
+}
+
+async function toggleVoiceDictation({ key, button, labelEl, textarea, hintEl, getIdleHint, onChange }) {
+  // Laufende Aufnahme stoppen -> löst onstop + Gemini-Transkription aus
   if (ui.isRecording && ui.recordingTarget === key) {
-    stopVoiceRecognition();
-    if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
-    showToast("Diktat beendet");
+    stopVoiceRecognition(false);
     return;
   }
 
   if (ui.isRecording) {
-    stopVoiceRecognition();
+    stopVoiceRecognition(true);
   }
 
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    showToast("Spracherkennung wird von diesem Browser nicht unterstützt.");
+  if (!ui.state?.settings?.geminiApiKey) {
+    showToast(
+      "Für Diktieren bitte deinen Gemini API-Key in den Einstellungen hinterlegen.",
+      () => chrome.runtime.openOptionsPage(),
+      "Einstellungen"
+    );
     return;
   }
 
-  const recognition = new SpeechRecognition();
-  recognition.lang = "de-DE";
-  recognition.continuous = true;
-  recognition.interimResults = true;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    showToast("Mikrofon-Aufnahme wird von diesem Browser nicht unterstützt.");
+    return;
+  }
 
-  ui.recognition = recognition;
-  ui.recordingTarget = key;
-  ui.activeVoiceBtn = button;
-  ui.activeVoiceLabel = labelEl;
-  ui.voiceBaseText = textarea.value.trim();
-
-  recognition.onstart = () => {
-    ui.isRecording = true;
-    button.classList.add("recording");
-    labelEl.textContent = "Stopp";
-    if (hintEl) hintEl.textContent = "Höre zu (de-DE) …";
-  };
-
-  recognition.onresult = (event) => {
-    let finalTranscript = "";
-    let interimTranscript = "";
-    for (let i = 0; i < event.results.length; i++) {
-      const part = event.results[i][0].transcript;
-      if (event.results[i].isFinal) {
-        finalTranscript += part;
-      } else {
-        interimTranscript += part;
-      }
-    }
-    const combined = `${finalTranscript}${interimTranscript}`.trim();
-    textarea.value = ui.voiceBaseText ? `${ui.voiceBaseText} ${combined}` : combined;
-    if (onChange) onChange();
-  };
-
-  recognition.onerror = (event) => {
-    stopVoiceRecognition();
-    if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
-
-    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    const name = err?.name || "";
+    if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
       showToast(
         "Mikrofon bitte einmal in den Einstellungen freigeben.",
         () => chrome.runtime.openOptionsPage(),
         "Freigeben"
       );
-    } else if (event.error === "no-speech") {
-      showToast("Keine Sprache erkannt.");
-    } else if (event.error !== "aborted") {
-      showToast(`Spracheingabe-Fehler: ${event.error}`);
+    } else if (name === "NotFoundError") {
+      showToast("Kein Mikrofon gefunden.");
+    } else {
+      showToast(`Mikrofon-Fehler: ${err?.message || name}`);
+    }
+    return;
+  }
+
+  const preferredMimes = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  const chosenMime = preferredMimes.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+
+  let recorder;
+  try {
+    recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+  } catch (err) {
+    stream.getTracks().forEach((t) => t.stop());
+    showToast(`Aufnahme konnte nicht gestartet werden: ${err.message}`);
+    return;
+  }
+
+  ui.mediaStream = stream;
+  ui.mediaRecorder = recorder;
+  ui.audioChunks = [];
+  ui.cancelNextRecording = false;
+  ui.isRecording = true;
+  ui.recordingTarget = key;
+  ui.activeVoiceBtn = button;
+  ui.activeVoiceLabel = labelEl;
+  ui.recordingSeconds = 0;
+
+  button.classList.add("recording");
+  labelEl.textContent = "Stopp 0:00";
+  if (hintEl) hintEl.textContent = "Aufnahme läuft – zum Transkribieren auf Stopp klicken …";
+
+  ui.recordingTimer = setInterval(() => {
+    ui.recordingSeconds += 1;
+    labelEl.textContent = `Stopp ${formatRecDuration(ui.recordingSeconds)}`;
+    if (ui.recordingSeconds >= 90) {
+      stopVoiceRecognition(false);
+    }
+  }, 1000);
+
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) {
+      ui.audioChunks.push(ev.data);
     }
   };
 
-  recognition.onend = () => {
-    stopVoiceRecognition();
-    if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+  recorder.onstop = async () => {
+    const wasCancelled = ui.cancelNextRecording;
+    const chunks = ui.audioChunks;
+    const mimeType = recorder.mimeType || chosenMime || "audio/webm";
+    cleanupMediaStream();
+    ui.mediaRecorder = null;
+    ui.audioChunks = [];
+    button.classList.remove("recording");
+
+    if (wasCancelled || chunks.length === 0) {
+      labelEl.textContent = "Diktieren";
+      button.disabled = false;
+      if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+      return;
+    }
+
+    const blob = new Blob(chunks, { type: mimeType });
+    if (blob.size < 400) {
+      labelEl.textContent = "Diktieren";
+      button.disabled = false;
+      if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+      showToast("Aufnahme war zu kurz.");
+      return;
+    }
+
+    button.disabled = true;
+    labelEl.textContent = "Transkribiert …";
+    if (hintEl) hintEl.textContent = "Gemini transkribiert Aufnahme …";
+
+    try {
+      const audioBase64 = await blobToBase64(blob);
+      const resp = await sendBg({
+        type: "TRANSCRIBE_AUDIO",
+        audioBase64,
+        mimeType
+      });
+      const text = (resp.text || "").trim();
+      if (text) {
+        const existing = textarea.value.trim();
+        textarea.value = existing ? `${existing} ${text}` : text;
+        if (onChange) onChange();
+        showToast("Sprache transkribiert");
+      } else {
+        showToast("Keine Sprache erkannt.");
+      }
+    } catch (err) {
+      if (err.message === "NO_GEMINI_KEY") {
+        showToast(
+          "Bitte Gemini API-Key in den Einstellungen hinterlegen.",
+          () => chrome.runtime.openOptionsPage(),
+          "Einstellungen"
+        );
+      } else {
+        showToast(err.message);
+      }
+    } finally {
+      button.disabled = false;
+      labelEl.textContent = "Diktieren";
+      if (hintEl && getIdleHint) hintEl.textContent = getIdleHint();
+    }
   };
 
-  try {
-    recognition.start();
-  } catch (err) {
-    stopVoiceRecognition();
-    showToast(err.message || "Spracheingabe konnte nicht gestartet werden.");
-  }
+  recorder.start();
 }
 
 function updateAiButtonLabel() {
