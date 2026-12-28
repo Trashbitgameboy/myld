@@ -4,6 +4,7 @@
 
 import { getAccounts, getSettings } from "../lib/storage.js";
 import { getRedirectUri } from "../lib/oauth.js";
+import { SOUND_CATALOG, playNotificationSound, resolveSoundId } from "../lib/sounds.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -144,6 +145,7 @@ async function renderPage() {
   $("aiToneSelect").value = settings.aiTone || "locker";
   $("pollInterval").value = String(settings.pollIntervalMinutes || 1);
   $("badgeScope").value = settings.badgeScope || "all";
+  renderSoundSettings(settings);
   updateMicStatus();
 
   const list = $("realAccountsList");
@@ -382,6 +384,88 @@ $("btnGrantMic").addEventListener("click", async () => {
     await updateMicStatus();
     showStatus("Mikrofonzugriff wurde nicht erteilt.", "error");
   }
+});
+
+function renderSoundSettings(settings) {
+  const mode = settings?.soundMode || "auto";
+  const volPct = Math.round(Number(settings?.soundVolume ?? 0.65) * 100);
+
+  document.querySelectorAll("[data-sound-mode]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.soundMode === mode));
+  });
+
+  const slider = $("soundVolumeSlider");
+  const label = $("soundVolumeLabel");
+  if (slider) slider.value = String(volPct);
+  if (label) label.textContent = `${volPct} %`;
+
+  const grid = $("soundGrid");
+  if (!grid) return;
+
+  grid.innerHTML = SOUND_CATALOG.map(
+    (s) => `
+      <button type="button" class="skin-btn" data-sound-pick="${escapeHtml(s.id)}" aria-pressed="${mode === s.id}">
+        <b>${escapeHtml(s.name)}</b>
+        <small>${escapeHtml(s.hint)} · ${escapeHtml(s.desc)}</small>
+      </button>
+    `
+  ).join("");
+
+  grid.querySelectorAll("[data-sound-pick]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const chosen = btn.dataset.soundPick;
+      const resp = await sendBg({
+        type: "UPDATE_SETTINGS",
+        settings: { soundMode: chosen }
+      });
+      renderSoundSettings(resp.settings);
+      playNotificationSound(chosen, resp.settings.soundVolume ?? 0.65);
+      showStatus("Benachrichtigungston gespeichert.");
+    });
+  });
+}
+
+document.querySelectorAll("[data-sound-mode]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const mode = btn.dataset.soundMode;
+    const resp = await sendBg({
+      type: "UPDATE_SETTINGS",
+      settings: { soundMode: mode }
+    });
+    renderSoundSettings(resp.settings);
+    const soundId = resolveSoundId(mode, resp.settings.skin);
+    if (soundId) {
+      playNotificationSound(soundId, resp.settings.soundVolume ?? 0.65);
+    }
+    showStatus(mode === "off" ? "Benachrichtigungston ausgeschaltet." : "Sound automatisch passend zum Skin aktiviert.");
+  });
+});
+
+$("soundVolumeSlider").addEventListener("input", (e) => {
+  $("soundVolumeLabel").textContent = `${e.target.value} %`;
+});
+
+$("soundVolumeSlider").addEventListener("change", async (e) => {
+  const volume = Number(e.target.value) / 100;
+  const resp = await sendBg({
+    type: "UPDATE_SETTINGS",
+    settings: { soundVolume: volume }
+  });
+  const soundId = resolveSoundId(resp.settings.soundMode, resp.settings.skin);
+  if (soundId) {
+    playNotificationSound(soundId, volume);
+  }
+  showStatus("Lautstärke gespeichert.");
+});
+
+$("btnTestSound").addEventListener("click", async () => {
+  const settings = await getSettings();
+  const soundId = resolveSoundId(settings.soundMode, settings.skin);
+  if (!soundId) {
+    showStatus("Ton ist aktuell auf „Aus“ gestellt.", "error");
+    return;
+  }
+  playNotificationSound(soundId, settings.soundVolume ?? 0.65);
 });
 
 $("pollInterval").addEventListener("change", async (e) => {

@@ -6,7 +6,8 @@
   "permissions": [
     "storage",
     "alarms",
-    "identity"
+    "identity",
+    "offscreen"
   ],
   "host_permissions": [
     "https://gmail.googleapis.com/*",

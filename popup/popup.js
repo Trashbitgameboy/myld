@@ -2,6 +2,8 @@
  * Myld – Popup Controller (Gmail Multi-Account, TabZettel/Tachyon Skin-System)
  */
 
+import { playNotificationSound, resolveSoundId } from "../lib/sounds.js";
+
 const ui = {
   state: null,
   activeView: "inbox", // inbox | detail | compose | settings
@@ -780,6 +782,7 @@ function renderQuickSettings() {
   $("themeSelect").value = ui.state?.settings?.theme || "system";
   $("pollInterval").value = String(ui.state?.settings?.pollIntervalMinutes || 1);
   $("badgeScope").value = ui.state?.settings?.badgeScope || "all";
+  $("soundModeSelect").value = ui.state?.settings?.soundMode || "auto";
 }
 
 function renderAll() {
@@ -1184,6 +1187,30 @@ $("badgeScope").addEventListener("change", async (e) => {
   });
   ui.state = resp.state;
   showToast("Badge-Einstellung gespeichert");
+});
+
+$("soundModeSelect").addEventListener("change", async (e) => {
+  const mode = e.target.value;
+  const resp = await sendBg({
+    type: "UPDATE_SETTINGS",
+    settings: { soundMode: mode }
+  });
+  ui.state = resp.state;
+  const soundId = resolveSoundId(mode, ui.state.settings?.skin);
+  if (soundId) {
+    playNotificationSound(soundId, ui.state.settings?.soundVolume ?? 0.65);
+  }
+  showToast(mode === "off" ? "Eingangs-Ton deaktiviert" : "Eingangs-Ton gespeichert");
+});
+
+$("btnTestSoundPopup").addEventListener("click", () => {
+  const settings = ui.state?.settings || {};
+  const soundId = resolveSoundId(settings.soundMode || "auto", settings.skin || "klassisch");
+  if (!soundId) {
+    showToast("Eingangs-Ton ist aktuell auf „Aus“ gestellt.");
+    return;
+  }
+  playNotificationSound(soundId, settings.soundVolume ?? 0.65);
 });
 
 $("toastUndoBtn").addEventListener("click", async () => {

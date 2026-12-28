@@ -414,3 +414,10 @@ input[type="checkbox"] {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+
+.volume-slider {
+  width: 200px;
+  max-width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

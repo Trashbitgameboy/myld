@@ -36,9 +36,64 @@ import {
   transcribeAudioWithGemini,
   listGeminiModels
 } from "../lib/ai-api.js";
+import { resolveSoundId } from "../lib/sounds.js";
 
 const POLL_ALARM_NAME = "myld-poll";
+const OFFSCREEN_AUDIO_PATH = "offscreen/audio.html";
 const ACCOUNT_COLORS = ["#56CFE1", "#F4A261", "#2FA9A0", "#C23A5B", "#8B5CF6", "#D97706"];
+
+let creatingOffscreenPromise = null;
+
+async function ensureOffscreenAudioDocument() {
+  if (!chrome.offscreen) return false;
+  const offscreenUrl = chrome.runtime.getURL(OFFSCREEN_AUDIO_PATH);
+
+  if (chrome.runtime.getContexts) {
+    const existing = await chrome.runtime.getContexts({
+      contextTypes: ["OFFSCREEN_DOCUMENT"],
+      documentUrls: [offscreenUrl]
+    });
+    if (existing.length > 0) return true;
+  }
+
+  if (creatingOffscreenPromise) {
+    await creatingOffscreenPromise;
+    return true;
+  }
+
+  creatingOffscreenPromise = chrome.offscreen
+    .createDocument({
+      url: OFFSCREEN_AUDIO_PATH,
+      reasons: ["AUDIO_PLAYBACK"],
+      justification: "Benachrichtigungston bei neuen ungelesenen E-Mails abspielen"
+    })
+    .catch(() => {
+      // Dokument existiert eventuell bereits
+    })
+    .finally(() => {
+      creatingOffscreenPromise = null;
+    });
+
+  await creatingOffscreenPromise;
+  return true;
+}
+
+async function playBackgroundNotificationSound(settings) {
+  const soundId = resolveSoundId(settings?.soundMode, settings?.skin);
+  if (!soundId) return;
+
+  try {
+    const ready = await ensureOffscreenAudioDocument();
+    if (!ready) return;
+    await chrome.runtime.sendMessage({
+      type: "OFFSCREEN_PLAY_SOUND",
+      soundId,
+      volume: Number(settings?.soundVolume ?? 0.65)
+    });
+  } catch {
+    // Sound-Fehler dürfen den Mail-Sync niemals abbrechen
+  }
+}
 
 async function schedulePollAlarm() {
   const settings = await getSettings();
@@ -127,17 +182,31 @@ async function syncAccount(account, settings) {
   }
 }
 
-async function syncAllAccounts() {
+async function syncAllAccounts({ notifyNewMail = false } = {}) {
   const [settings, accounts, cache] = await Promise.all([
     getSettings(),
     getAccounts(),
     getMailCache()
   ]);
 
+  let hasNewUnreadMail = false;
+
   for (const acc of accounts) {
     if (!acc.enabled) continue;
     try {
+      const prevEntry = cache.byAccount[acc.id];
+      const hadPreviousSync = Boolean(prevEntry?.updatedAt);
+      const prevIds = new Set((prevEntry?.messages || []).map((m) => m.id));
+
       const result = await syncAccount(acc, settings);
+
+      if (notifyNewMail && hadPreviousSync) {
+        const foundNew = (result.messages || []).some((m) => m.unread && !prevIds.has(m.id));
+        if (foundNew) {
+          hasNewUnreadMail = true;
+        }
+      }
+
       cache.byAccount[acc.id] = {
         unreadCount: result.unreadCount,
         messages: result.messages,
@@ -154,6 +223,11 @@ async function syncAllAccounts() {
   cache.lastSync = Date.now();
   await saveMailCache(cache);
   await updateBadge();
+
+  if (hasNewUnreadMail) {
+    await playBackgroundNotificationSound(settings);
+  }
+
   return buildUiState();
 }
 
@@ -386,7 +460,7 @@ chrome.runtime.onStartup.addListener(async () => {
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === POLL_ALARM_NAME) {
-    await syncAllAccounts();
+    await syncAllAccounts({ notifyNewMail: true });
   }
 });
 
@@ -401,7 +475,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case "SYNC_NOW": {
-        const state = await syncAllAccounts();
+        const state = await syncAllAccounts({ notifyNewMail: true });
         return { ok: true, state };
       }
 

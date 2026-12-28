@@ -151,6 +151,32 @@
       </div>
     </section>
 
+    <!-- Sound Notifications -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Benachrichtigungston bei Maileingang</h2>
+          <p class="muted">Spielt im Hintergrund einen dezenten Ton ab, sobald wirklich neue ungelesene E-Mails eintreffen.</p>
+        </div>
+        <button id="btnTestSound" type="button" class="outline-btn">▶ Probehören</button>
+      </div>
+
+      <div class="theme-seg" role="group" aria-label="Sound-Modus" style="margin-bottom:12px;">
+        <button type="button" class="theme-btn" data-sound-mode="auto" aria-pressed="true">Passend zum Skin (Auto)</button>
+        <button type="button" class="theme-btn" data-sound-mode="off" aria-pressed="false">Aus</button>
+      </div>
+
+      <div id="soundGrid" class="skins" role="group" aria-label="Sound auswählen"></div>
+
+      <div class="setting-row" style="padding-top:10px; border-top:1px solid var(--line);">
+        <div>
+          <strong>Lautstärke</strong>
+          <div id="soundVolumeLabel" class="muted">65 %</div>
+        </div>
+        <input id="soundVolumeSlider" type="range" min="10" max="100" value="65" class="volume-slider" />
+      </div>
+    </section>
+
     <!-- General Settings -->
     <section class="card">
       <h2>Abruf & Badge</h2>

@@ -4,7 +4,7 @@
 
 ## Funktionen
 
-- **Live-Ungelesen-Badge** direkt am Browser-Icon (alle aktiven Konten oder nur das gewählte Konto)
+- **Live-Ungelesen-Badge & Soundbenachrichtigung** direkt im Browser (inkl. 6 auf die Skins abgestimmter Töne, Auto-Skin-Modus und Lautstärkeregler)
 - **Multi-Account-Unterstützung** für beliebig viele **Gmail-Konten** gleichzeitig
 - **Schnellaktionen** im Popup: Als gelesen/ungelesen markieren, Stern, Archivieren & Löschen (inkl. *Rückgängig*-Leiste)
 - **Lesen, Antworten & Neu verfassen** direkt im Popup – inkl. **Voice-to-Text (Diktieren)** und **Google Gemini KI-Ausformulierung**
@@ -60,7 +60,11 @@ myld/
 │   ├── storage.js             # Konten, Einstellungen & lokaler Mail-Cache
 │   ├── oauth.js               # Google OAuth2 & PKCE
 │   ├── gmail-api.js           # Gmail REST API v1 Client
-│   └── ai-api.js              # Google Gemini API Client (gemini-flash-latest + Modellabruf)
+│   ├── ai-api.js              # Google Gemini API Client (gemini-flash-latest + Modellabruf)
+│   └── sounds.js              # Synthetisierte Web-Audio-Sounds passend zu den Skins
+├── offscreen/
+│   ├── audio.html             # MV3 Offscreen Audio Player
+│   └── audio.js
 ├── popup/
 │   ├── popup.html             # Posteingang, Detailansicht, Schnellantwort & Compose
 │   ├── popup.css
