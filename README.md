@@ -7,7 +7,7 @@
 - **Live-Ungelesen-Badge & Soundbenachrichtigung** direkt im Browser (inkl. 6 auf die Skins abgestimmter Töne, Auto-Skin-Modus und Lautstärkeregler)
 - **Multi-Account-Unterstützung** für beliebig viele **Gmail-Konten** gleichzeitig
 - **Schnellaktionen** im Popup: Als gelesen/ungelesen markieren, Stern, Archivieren & Löschen (inkl. *Rückgängig*-Leiste)
-- **Lesen, Antworten & Neu verfassen** direkt im Popup – inkl. **Voice-to-Text (Diktieren)** und **Google Gemini KI-Ausformulierung**
+- **Lesen, Antworten & Neu verfassen** direkt im Popup – inkl. **klickbarer Links**, **sicherer HTML-Ansicht (Text/HTML-Umschalter)**, **Anhang-Download & -Versand**, **Voice-to-Text (Diktieren)** sowie **Google Gemini KI-Zusammenfassung & -Ausformulierung**
 - **4 Skins & Hell/Dunkel-Modus:** *Klassisch* (Standard, Monospace), *Schwebend* (Geist), *Zettel* (Outfit, OKLCH) und *Fokus* (Schibsted Grotesk)
 - **Offizielle Google Gmail REST API (OAuth2)**
 

@@ -24,8 +24,14 @@ const ui = {
   activeVoiceBtn: null,
   activeVoiceLabel: null,
   previousRawReply: null,
-  previousComposeSnapshot: null
+  previousComposeSnapshot: null,
+  detailViewMode: "text", // "text" | "html"
+  hiddenSummaryMailIds: new Set(),
+  replyAttachments: [],
+  composeAttachments: []
 };
+
+const MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024;
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,6 +57,98 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function linkifyEscapedText(rawText) {
+  const escaped = escapeHtml(rawText);
+  return escaped.replace(/(https?:\/\/[^\s<>"']+)/gi, (match) => {
+    let url = match;
+    let trailing = "";
+    while (/[.,;:!?)}\]]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    if (!url) return match;
+    return `<a class="mail-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
+  });
+}
+
+function buildSafeHtmlDoc(rawHtml) {
+  const stripped = String(rawHtml || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<base[^>]*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;padding:10px 12px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;line-height:1.5;color:#1f2937;background:#ffffff;overflow-wrap:anywhere;}img{max-width:100%;height:auto;}table{max-width:100%!important;}a{color:#0f7b80;}</style></head><body>${stripped}</body></html>`;
+}
+
+function formatFileSize(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function triggerBase64Download(base64Data, filename, mimeType = "application/octet-stream") {
+  const binary = atob(base64Data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || "anhang";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function addFilesToAttachmentList(fileList, targetList, renderFn) {
+  const currentTotal = targetList.reduce((sum, f) => sum + (f.size || 0), 0);
+  let runningTotal = currentTotal;
+
+  for (const file of Array.from(fileList || [])) {
+    if (runningTotal + file.size > MAX_ATTACHMENTS_BYTES) {
+      showToast("Anhänge überschreiten das Limit von 15 MB.");
+      break;
+    }
+    const dataBase64 = await blobToBase64(file);
+    targetList.push({
+      name: file.name,
+      size: file.size,
+      mimeType: file.type || "application/octet-stream",
+      dataBase64
+    });
+    runningTotal += file.size;
+  }
+  renderFn();
+}
+
+function renderOutgoingAttachmentList(containerId, list, onRemove) {
+  const box = $(containerId);
+  if (!box) return;
+  box.classList.toggle("hidden", list.length === 0);
+  if (list.length === 0) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = list
+    .map(
+      (att, idx) => `
+        <span class="outgoing-chip">
+          <span class="truncate">📎 ${escapeHtml(att.name)} (${formatFileSize(att.size)})</span>
+          <button type="button" data-rm-att="${idx}" title="Entfernen" aria-label="Anhang entfernen">✕</button>
+        </span>
+      `
+    )
+    .join("");
+  box.querySelectorAll("[data-rm-att]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      onRemove(Number(btn.dataset.rmAtt));
+    });
+  });
 }
 
 function getAccount(accountId) {
@@ -632,7 +730,10 @@ async function openMailDetail(mailId) {
   const mail = (ui.state?.mails || []).find((m) => m.id === mailId);
   if (!mail) return;
   ui.selectedMailId = mailId;
+  ui.detailViewMode = "text";
   ui.previousRawReply = null;
+  ui.replyAttachments = [];
+  renderOutgoingAttachmentList("replyAttachmentsList", ui.replyAttachments, removeReplyAttachment);
   $("btnUndoAi").classList.add("hidden");
   $("quickReplyText").value = "";
   $("replyToneSelect").value = ui.state?.settings?.aiTone || "locker";
@@ -657,6 +758,16 @@ async function openMailDetail(mailId) {
   }
 }
 
+function removeReplyAttachment(index) {
+  ui.replyAttachments.splice(index, 1);
+  renderOutgoingAttachmentList("replyAttachmentsList", ui.replyAttachments, removeReplyAttachment);
+}
+
+function removeComposeAttachment(index) {
+  ui.composeAttachments.splice(index, 1);
+  renderOutgoingAttachmentList("composeAttachmentsList", ui.composeAttachments, removeComposeAttachment);
+}
+
 function renderDetail() {
   const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
   if (!mail) {
@@ -665,6 +776,12 @@ function renderDetail() {
   }
 
   const acc = getAccount(mail.accountId);
+  const hasHtml = Boolean(mail.bodyHtml && mail.bodyHtml.trim());
+  if (!hasHtml) ui.detailViewMode = "text";
+
+  $("detailModeToggle").classList.toggle("hidden", !hasHtml);
+  $("btnDetailModeText").setAttribute("aria-pressed", String(ui.detailViewMode === "text"));
+  $("btnDetailModeHtml").setAttribute("aria-pressed", String(ui.detailViewMode === "html"));
 
   const starBtn = $("btnDetailStar");
   starBtn.classList.toggle("starred", Boolean(mail.starred));
@@ -675,16 +792,32 @@ function renderDetail() {
     ? `Über ${acc.displayName} <${acc.email}>`
     : `Über ${acc?.email || ""}`;
 
+  const showSummary = Array.isArray(mail.aiSummary) && mail.aiSummary.length > 0 && !ui.hiddenSummaryMailIds.has(mail.id);
+  const summaryHtml = showSummary
+    ? `
+      <div class="summary-card">
+        <div class="summary-head">
+          <strong>✨ KI-Zusammenfassung</strong>
+          <button id="btnCloseSummary" type="button" class="summary-close" title="Ausblenden">✕</button>
+        </div>
+        <ul class="summary-list">
+          ${mail.aiSummary.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
+        </ul>
+      </div>
+    `
+    : "";
+
   const attachmentsHtml = (mail.attachments || [])
     .map(
-      (att) => `
-        <div class="attachment-chip">
+      (att, idx) => `
+        <button type="button" class="attachment-chip" data-dl-att="${idx}" title="Anhang herunterladen">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
             <polyline points="14 2 14 8 20 8"></polyline>
           </svg>
-          <span>${escapeHtml(att.name)}</span>
-        </div>
+          <span class="truncate">${escapeHtml(att.name)}</span>
+          <span class="muted tabular-nums">${att.size ? `${formatFileSize(att.size)} ` : ""}↓</span>
+        </button>
       `
     )
     .join("");
@@ -697,13 +830,24 @@ function renderDetail() {
             <strong>Du (${escapeHtml(acc?.email || "")})</strong>
             <span class="muted tabular-nums">${escapeHtml(rep.time)}</span>
           </div>
-          <p>${escapeHtml(rep.text)}</p>
+          <p>${linkifyEscapedText(rep.text)}</p>
+          ${
+            Array.isArray(rep.attachmentNames) && rep.attachmentNames.length > 0
+              ? `<div class="muted" style="margin-top:4px;">📎 ${escapeHtml(rep.attachmentNames.join(", "))}</div>`
+              : ""
+          }
         </div>
       `
     )
     .join("");
 
-  $("detailBody").innerHTML = `
+  const bodyContainerHtml =
+    ui.detailViewMode === "html" && hasHtml
+      ? `<iframe id="detailHtmlFrame" class="detail-html-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="HTML-Ansicht der E-Mail"></iframe>`
+      : `<div class="detail-text">${linkifyEscapedText(mail.body || mail.snippet)}</div>`;
+
+  const detailEl = $("detailBody");
+  detailEl.innerHTML = `
     <div class="detail-meta">
       <h2 class="detail-subject">${escapeHtml(mail.subject)}</h2>
       <div class="detail-sender-row">
@@ -715,10 +859,54 @@ function renderDetail() {
       </div>
     </div>
 
-    <div class="detail-text">${escapeHtml(mail.body || mail.snippet)}</div>
-    ${attachmentsHtml ? `<div>${attachmentsHtml}</div>` : ""}
+    ${summaryHtml}
+    ${bodyContainerHtml}
+    ${
+      attachmentsHtml
+        ? `<div class="attachments-section"><span class="muted">Anhänge (Klick zum Herunterladen)</span><div class="attachments-row">${attachmentsHtml}</div></div>`
+        : ""
+    }
     ${repliesHtml ? `<div class="replies-list">${repliesHtml}</div>` : ""}
   `;
+
+  if (ui.detailViewMode === "html" && hasHtml) {
+    const frame = $("detailHtmlFrame");
+    if (frame) frame.srcdoc = buildSafeHtmlDoc(mail.bodyHtml);
+  }
+
+  const closeSumBtn = $("btnCloseSummary");
+  if (closeSumBtn) {
+    closeSumBtn.addEventListener("click", () => {
+      ui.hiddenSummaryMailIds.add(mail.id);
+      renderDetail();
+    });
+  }
+
+  detailEl.querySelectorAll("[data-dl-att]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const att = (mail.attachments || [])[Number(btn.dataset.dlAtt)];
+      if (!att) return;
+      if (!att.id) {
+        showToast("Bitte einmal aktualisieren (↻), um diesen Anhang herunterzuladen.");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const resp = await sendBg({
+          type: "DOWNLOAD_ATTACHMENT",
+          accountId: mail.accountId,
+          mailId: mail.id,
+          attachmentId: att.id
+        });
+        triggerBase64Download(resp.dataBase64, att.name, att.mimeType);
+        showToast(`${att.name} heruntergeladen`);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function renderComposeAccounts() {
@@ -819,10 +1007,20 @@ $("btnCompose").addEventListener("click", () => {
   }
   renderComposeAccounts();
   ui.previousComposeSnapshot = null;
+  ui.composeAttachments = [];
+  renderOutgoingAttachmentList("composeAttachmentsList", ui.composeAttachments, removeComposeAttachment);
   $("btnComposeUndoAi").classList.add("hidden");
   $("composeToneSelect").value = ui.state?.settings?.aiTone || "locker";
   $("composeStatusHint").textContent = "";
   switchView("compose");
+});
+
+$("btnComposeAttach").addEventListener("click", () => $("composeFileInput").click());
+$("composeFileInput").addEventListener("change", async (e) => {
+  await addFilesToAttachmentList(e.target.files, ui.composeAttachments, () =>
+    renderOutgoingAttachmentList("composeAttachmentsList", ui.composeAttachments, removeComposeAttachment)
+  );
+  e.target.value = "";
 });
 
 $("btnComposeCancel").addEventListener("click", () => switchView("inbox"));
@@ -935,11 +1133,14 @@ $("composeForm").addEventListener("submit", async (e) => {
       accountId: $("composeFrom").value,
       to: $("composeTo").value.trim(),
       subject: $("composeSubject").value.trim(),
-      text: $("composeMessage").value.trim()
+      text: $("composeMessage").value.trim(),
+      attachments: ui.composeAttachments
     });
     ui.state = resp.state;
     $("composeForm").reset();
     ui.previousComposeSnapshot = null;
+    ui.composeAttachments = [];
+    renderOutgoingAttachmentList("composeAttachmentsList", ui.composeAttachments, removeComposeAttachment);
     $("btnComposeUndoAi").classList.add("hidden");
     $("composeStatusHint").textContent = "";
     switchView("inbox");
@@ -994,6 +1195,71 @@ $("btnMarkAllRead").addEventListener("click", async () => {
 
 // Detail view controls
 $("btnDetailBack").addEventListener("click", () => switchView("inbox"));
+
+$("btnDetailModeText").addEventListener("click", () => {
+  ui.detailViewMode = "text";
+  renderDetail();
+});
+
+$("btnDetailModeHtml").addEventListener("click", () => {
+  ui.detailViewMode = "html";
+  renderDetail();
+});
+
+$("btnSummarizeMail").addEventListener("click", async () => {
+  const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
+  if (!mail) return;
+
+  if (Array.isArray(mail.aiSummary) && mail.aiSummary.length > 0 && ui.hiddenSummaryMailIds.has(mail.id)) {
+    ui.hiddenSummaryMailIds.delete(mail.id);
+    renderDetail();
+    return;
+  }
+
+  if (!ui.state?.settings?.geminiApiKey) {
+    showToast(
+      "Bitte hinterlege deinen Gemini API-Key in den Einstellungen.",
+      () => chrome.runtime.openOptionsPage(),
+      "Einstellungen"
+    );
+    return;
+  }
+
+  const btn = $("btnSummarizeMail");
+  btn.disabled = true;
+  $("summarizeLabel").textContent = "Fasst zusammen …";
+  try {
+    const resp = await sendBg({
+      type: "SUMMARIZE_MAIL",
+      accountId: mail.accountId,
+      mailId: mail.id
+    });
+    ui.state = resp.state;
+    ui.hiddenSummaryMailIds.delete(mail.id);
+    renderDetail();
+  } catch (err) {
+    if (err.message === "NO_GEMINI_KEY") {
+      showToast(
+        "Bitte Gemini API-Key in den Einstellungen hinterlegen.",
+        () => chrome.runtime.openOptionsPage(),
+        "Einstellungen"
+      );
+    } else {
+      showToast(err.message);
+    }
+  } finally {
+    btn.disabled = false;
+    $("summarizeLabel").textContent = "Zusammenfassen";
+  }
+});
+
+$("btnReplyAttach").addEventListener("click", () => $("replyFileInput").click());
+$("replyFileInput").addEventListener("change", async (e) => {
+  await addFilesToAttachmentList(e.target.files, ui.replyAttachments, () =>
+    renderOutgoingAttachmentList("replyAttachmentsList", ui.replyAttachments, removeReplyAttachment)
+  );
+  e.target.value = "";
+});
 
 $("btnDetailUnread").addEventListener("click", () => {
   const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
@@ -1123,11 +1389,14 @@ $("quickReplyForm").addEventListener("submit", async (e) => {
       type: "SEND_REPLY",
       accountId: mail.accountId,
       mailId: mail.id,
-      text
+      text,
+      attachments: ui.replyAttachments
     });
     ui.state = resp.state;
     input.value = "";
     ui.previousRawReply = null;
+    ui.replyAttachments = [];
+    renderOutgoingAttachmentList("replyAttachmentsList", ui.replyAttachments, removeReplyAttachment);
     $("btnUndoAi").classList.add("hidden");
     updateAiButtonLabel();
     renderDetail();

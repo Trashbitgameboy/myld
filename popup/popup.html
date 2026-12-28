@@ -107,6 +107,17 @@
           </div>
         </div>
 
+        <div class="detail-subbar">
+          <button id="btnSummarizeMail" type="button" class="tool-btn ai-btn" title="E-Mail per Gemini in 2–4 Stichpunkten zusammenfassen">
+            <span aria-hidden="true">✨</span>
+            <span id="summarizeLabel">Zusammenfassen</span>
+          </button>
+          <div id="detailModeToggle" class="segmented hidden" role="group" aria-label="Darstellungsart">
+            <button id="btnDetailModeText" type="button" class="seg-btn" aria-pressed="true">Text</button>
+            <button id="btnDetailModeHtml" type="button" class="seg-btn" aria-pressed="false">HTML</button>
+          </div>
+        </div>
+
         <div id="detailBody" class="detail-body"></div>
 
         <form id="quickReplyForm" class="reply-box">
@@ -137,8 +148,13 @@
           </div>
 
           <textarea id="quickReplyText" rows="3" placeholder="Stichworte diktieren oder tippen – dann ✨ Ausformulieren …"></textarea>
+          <div id="replyAttachmentsList" class="outgoing-attachments hidden"></div>
           <div class="reply-footer">
-            <span id="replyFromHint" class="muted truncate"></span>
+            <div class="footer-left-group">
+              <button id="btnReplyAttach" type="button" class="tool-btn" title="Dateien anhängen" aria-label="Dateien anhängen">📎</button>
+              <input id="replyFileInput" type="file" multiple class="hidden" />
+              <span id="replyFromHint" class="muted truncate"></span>
+            </div>
             <button id="btnSendReply" type="submit" class="outline-btn">Senden</button>
           </div>
         </form>
@@ -192,8 +208,13 @@
             </div>
             <textarea id="composeMessage" required placeholder="Stichworte diktieren oder tippen – dann ✨ Ausformulieren …"></textarea>
           </div>
+          <div id="composeAttachmentsList" class="outgoing-attachments hidden"></div>
           <div class="compose-footer">
-            <span id="composeStatusHint" class="muted truncate"></span>
+            <div class="footer-left-group">
+              <button id="btnComposeAttach" type="button" class="tool-btn" title="Dateien anhängen">📎 Anhang</button>
+              <input id="composeFileInput" type="file" multiple class="hidden" />
+              <span id="composeStatusHint" class="muted truncate"></span>
+            </div>
             <button id="btnSendCompose" type="submit" class="outline-btn">E-Mail senden</button>
           </div>
         </form>

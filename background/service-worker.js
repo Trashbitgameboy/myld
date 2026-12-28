@@ -22,6 +22,7 @@ import {
   fetchGmailProfile,
   fetchGoogleDisplayName,
   fetchGmailInbox,
+  fetchGmailAttachment,
   setGmailReadState,
   setGmailStarState,
   archiveGmailMessage,
@@ -33,6 +34,7 @@ import {
 import {
   generateGeminiReply,
   generateGeminiCompose,
+  summarizeMailWithGemini,
   transcribeAudioWithGemini,
   listGeminiModels
 } from "../lib/ai-api.js";
@@ -339,7 +341,7 @@ async function handleMailAction({ action, mailId, accountId, value }) {
   return { undoId, state: await buildUiState() };
 }
 
-async function handleSendReply({ accountId, mailId, text }) {
+async function handleSendReply({ accountId, mailId, text, attachments = [] }) {
   const [settings, accounts, cache] = await Promise.all([
     getSettings(),
     getAccounts(),
@@ -362,17 +364,22 @@ async function handleSendReply({ accountId, mailId, text }) {
     subject: replySubject,
     text,
     threadId: mail.threadId,
-    inReplyTo: mail.messageIdHeader || null
+    inReplyTo: mail.messageIdHeader || null,
+    attachments
   });
 
   const nowTime = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   mail.replies = mail.replies || [];
-  mail.replies.push({ text, time: nowTime });
+  mail.replies.push({
+    text,
+    time: nowTime,
+    attachmentNames: attachments.map((a) => a.name)
+  });
   await saveMailCache(cache);
   return { state: await buildUiState() };
 }
 
-async function handleSendMail({ accountId, to, subject, text }) {
+async function handleSendMail({ accountId, to, subject, text, attachments = [] }) {
   const [settings, accounts] = await Promise.all([getSettings(), getAccounts()]);
   const acc = accounts.find((a) => a.id === accountId);
   if (!acc) throw new Error("Absender-Konto nicht gefunden.");
@@ -383,10 +390,38 @@ async function handleSendMail({ accountId, to, subject, text }) {
     fromEmail: acc.email,
     to,
     subject,
-    text
+    text,
+    attachments
   });
 
   return { sentTo: to, state: await buildUiState() };
+}
+
+async function handleDownloadAttachment({ accountId, mailId, attachmentId }) {
+  const [settings, accounts] = await Promise.all([getSettings(), getAccounts()]);
+  const acc = accounts.find((a) => a.id === accountId);
+  if (!acc) throw new Error("Konto nicht gefunden.");
+  const token = await ensureValidAccessToken(acc, settings);
+  return fetchGmailAttachment(token, mailId, attachmentId);
+}
+
+async function handleSummarizeMail({ accountId, mailId }) {
+  const [settings, cache] = await Promise.all([getSettings(), getMailCache()]);
+  const entry = cache.byAccount[accountId];
+  const mail = entry?.messages?.find((m) => m.id === mailId);
+  if (!mail) throw new Error("E-Mail nicht gefunden.");
+
+  const bullets = await summarizeMailWithGemini({
+    apiKey: settings.geminiApiKey,
+    model: settings.geminiModel,
+    sender: mail.sender,
+    subject: mail.subject,
+    mailBody: mail.body || mail.snippet
+  });
+
+  mail.aiSummary = bullets;
+  await saveMailCache(cache);
+  return { bullets, state: await buildUiState() };
 }
 
 async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
@@ -491,6 +526,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "SEND_MAIL": {
         const result = await handleSendMail(message);
+        return { ok: true, ...result };
+      }
+
+      case "DOWNLOAD_ATTACHMENT": {
+        const result = await handleDownloadAttachment(message);
+        return { ok: true, ...result };
+      }
+
+      case "SUMMARIZE_MAIL": {
+        const result = await handleSummarizeMail(message);
         return { ok: true, ...result };
       }
 
