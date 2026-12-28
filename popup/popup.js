@@ -199,8 +199,8 @@ async function toggleVoiceDictation({ key, button, labelEl, textarea, hintEl, ge
   let recorder;
   try {
     const recOpts = chosenMime
-      ? { mimeType: chosenMime, audioBitsPerSecond: 24000 }
-      : { audioBitsPerSecond: 24000 };
+      ? { mimeType: chosenMime, audioBitsPerSecond: 32000 }
+      : { audioBitsPerSecond: 32000 };
     recorder = new MediaRecorder(stream, recOpts);
   } catch (err) {
     stream.getTracks().forEach((t) => t.stop());
