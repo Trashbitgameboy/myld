@@ -1,5 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect x="6" y="6" width="116" height="116" rx="28" fill="#2563EB" />
-  <rect x="24" y="34" width="80" height="60" rx="10" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round" />
-  <path d="M27 42 L64 70 L101 42" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="12" y1="22" x2="116" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22303A" />
+      <stop offset="100%" stop-color="#141C22" />
+    </linearGradient>
+    <linearGradient id="frame-grad" x1="12" y1="22" x2="116" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="55%" stop-color="#DCE4EC" />
+      <stop offset="100%" stop-color="#B8C5D0" />
+    </linearGradient>
+    <linearGradient id="fold-grad" x1="86" y1="76" x2="116" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD166" />
+      <stop offset="100%" stop-color="#F4A261" />
+    </linearGradient>
+  </defs>
+
+  <!-- Briefumschlag-Körper mit ausgesparter Ecke unten rechts -->
+  <path
+    d="M 28 22 H 100 A 16 16 0 0 1 116 38 V 76 L 86 106 H 28 A 16 16 0 0 1 12 90 V 38 A 16 16 0 0 1 28 22 Z"
+    fill="url(#bg-grad)"
+  />
+  <path
+    d="M 116 76 V 38 A 16 16 0 0 0 100 22 H 28 A 16 16 0 0 0 12 38 V 90 A 16 16 0 0 0 28 106 H 86"
+    stroke="url(#frame-grad)"
+    stroke-width="6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Cyan Briefklappe -->
+  <path
+    d="M 22 36 L 64 68 L 106 36"
+    stroke="#56CFE1"
+    stroke-width="7.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Warme umgeknickte Ecke unten rechts (wie TabZettel) -->
+  <path
+    d="M 86 108 V 85 A 9 9 0 0 1 95 76 H 118 L 86 108 Z"
+    fill="url(#fold-grad)"
+  />
 </svg>

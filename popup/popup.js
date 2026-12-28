@@ -1,5 +1,5 @@
 /**
- * Myld – Popup Controller
+ * Myld – Popup Controller (Gmail Multi-Account, TabZettel/Tachyon Skin-System)
  */
 
 const ui = {
@@ -43,7 +43,11 @@ function getAccount(accountId) {
   return ui.state?.accounts?.find((a) => a.id === accountId) || null;
 }
 
-function applyTheme(theme) {
+function applyAppearance(settings) {
+  const skin = settings?.skin || "klassisch";
+  document.documentElement.setAttribute("data-skin", skin);
+
+  const theme = settings?.theme || "system";
   if (theme === "light" || theme === "dark") {
     document.documentElement.setAttribute("data-theme", theme);
   } else {
@@ -84,16 +88,14 @@ function getTotalUnread() {
 function formatSyncTime(ts) {
   if (!ts) return "Noch nicht synchronisiert";
   const d = new Date(ts);
-  return `Synchronisiert · ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
+  return `Synchronisiert · ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
-function renderHeaderAndBanner() {
+function renderHeader() {
   const totalUnread = getTotalUnread();
   $("headerUnreadText").textContent = `${totalUnread} ungelesen`;
-  $("demoBanner").classList.toggle("hidden", !ui.state?.isDemo);
   $("syncStatus").textContent = formatSyncTime(ui.state?.lastSync);
 
-  // Zeige eventuelle Auth-Fehler bei echten Konten
   const authErrors = (ui.state?.accounts || []).filter((a) => a.enabled && a.authError);
   const alertBox = $("authAlert");
   if (authErrors.length > 0) {
@@ -108,6 +110,13 @@ function renderAccountTabs() {
   const container = $("accountTabs");
   const enabledAccounts = (ui.state?.accounts || []).filter((a) => a.enabled);
 
+  if (enabledAccounts.length <= 1) {
+    ui.activeAccountId = "all";
+    container.classList.add("hidden");
+    return;
+  }
+
+  container.classList.remove("hidden");
   if (
     ui.activeAccountId !== "all" &&
     !enabledAccounts.some((a) => a.id === ui.activeAccountId)
@@ -120,13 +129,13 @@ function renderAccountTabs() {
       id: "all",
       label: "Alle",
       color: null,
-      email: "Alle verbundenen Gmail-Postfächer",
+      email: "Alle verbundenen Gmail-Konten",
       unread: getTotalUnread()
     },
     ...enabledAccounts.map((acc) => ({
       id: acc.id,
       label: acc.label || acc.email,
-      color: acc.color || "#EA4335",
+      color: acc.color || "#56CFE1",
       email: acc.email,
       unread: Number(ui.state.unreadByAccount?.[acc.id] || 0)
     }))
@@ -134,15 +143,15 @@ function renderAccountTabs() {
 
   container.innerHTML = tabs
     .map((tab) => {
-      const active = ui.activeAccountId === tab.id ? "active" : "";
-      const dot = tab.color ? `<span class="provider-dot" style="background:${escapeHtml(tab.color)}"></span>` : "";
+      const selected = ui.activeAccountId === tab.id;
+      const dot = tab.color ? `<span class="acc-dot" style="background:${escapeHtml(tab.color)}"></span>` : "";
       const badge = tab.unread > 0 ? `<span class="tab-count tabular-nums">${tab.unread}</span>` : "";
       return `
         <button
           type="button"
           role="tab"
-          aria-selected="${Boolean(active)}"
-          class="account-tab ${active}"
+          aria-selected="${selected}"
+          class="account-tab"
           data-account-tab="${escapeHtml(tab.id)}"
           title="${escapeHtml(tab.email)}"
         >
@@ -165,7 +174,7 @@ function renderAccountTabs() {
           settings: { activeAccountId: ui.activeAccountId }
         });
       } catch {
-        // Ignorieren, falls Badge-Update fehlschlägt
+        // Ignorieren
       }
     });
   });
@@ -173,7 +182,7 @@ function renderAccountTabs() {
 
 function renderFilterButtons() {
   document.querySelectorAll(".seg-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.filter === ui.activeFilter);
+    btn.setAttribute("aria-pressed", String(btn.dataset.filter === ui.activeFilter));
   });
 }
 
@@ -182,17 +191,16 @@ function renderMailList() {
   const mails = ui.state?.mails || [];
   const accounts = ui.state?.accounts || [];
 
-  if (!ui.state?.isDemo && accounts.length === 0) {
+  if (accounts.length === 0) {
     list.innerHTML = `
       <div class="empty-state">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
-          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
-        </svg>
         <p class="empty-title">Noch kein Gmail-Konto verbunden</p>
-        <p>Öffne die Einstellungen, um Gmail-Konten per OAuth2 zu verbinden oder den Demo-Modus zu aktivieren.</p>
+        <p>Hinterlege deine Google Client-ID in den Einstellungen und verbinde dein erstes Gmail-Postfach.</p>
+        <button id="btnEmptyOpenOptions" type="button" class="outline-btn">Einstellungen öffnen</button>
       </div>
     `;
+    const btn = $("btnEmptyOpenOptions");
+    if (btn) btn.addEventListener("click", () => chrome.runtime.openOptionsPage());
     return;
   }
 
@@ -211,10 +219,6 @@ function renderMailList() {
   if (filtered.length === 0) {
     list.innerHTML = `
       <div class="empty-state">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
-          <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
-        </svg>
         <p class="empty-title">Alles erledigt</p>
         <p>Keine E-Mails für den aktuellen Filter vorhanden.</p>
       </div>
@@ -222,48 +226,43 @@ function renderMailList() {
     return;
   }
 
+  const multiAccount = accounts.filter((a) => a.enabled).length > 1;
+
   list.innerHTML = filtered
     .map((mail) => {
       const acc = getAccount(mail.accountId);
-      const accColor = acc?.color || "#EA4335";
-      const initials = (mail.sender || "?")
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((p) => p[0] || "")
-        .join("")
-        .toUpperCase();
+      const accColor = acc?.color || "#56CFE1";
 
       return `
         <article class="mail-row ${mail.unread ? "unread" : ""}" data-mail-id="${escapeHtml(mail.id)}" data-account-id="${escapeHtml(mail.accountId)}">
-          <div class="avatar-wrap">
-            <div class="avatar">${escapeHtml(initials)}</div>
-            <span class="avatar-provider" style="background:${escapeHtml(accColor)}" title="Gmail: ${escapeHtml(acc?.email || "")}"></span>
-          </div>
-
-          <div class="mail-content">
-            <div class="mail-top">
-              <div class="sender-wrap">
-                ${mail.unread ? '<span class="unread-dot" aria-label="Ungelesen"></span>' : ""}
-                <span class="mail-sender truncate">${escapeHtml(mail.sender)}</span>
-              </div>
-              <span class="mail-time tabular-nums">${escapeHtml(mail.time)}</span>
-            </div>
-
-            <div class="mail-subject-row">
-              <span class="mail-subject truncate">${escapeHtml(mail.subject)}</span>
+          <div class="mail-top">
+            <div class="sender-wrap">
               ${
-                mail.hasAttachment
-                  ? `<svg class="attach-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>`
-                  : ""
+                mail.unread
+                  ? '<span class="unread-dot" aria-label="Ungelesen"></span>'
+                  : multiAccount
+                    ? `<span class="acc-dot" style="background:${escapeHtml(accColor)}; opacity:0.7;" title="${escapeHtml(acc?.email || "")}"></span>`
+                    : ""
               }
+              <span class="mail-sender truncate">${escapeHtml(mail.sender)}</span>
             </div>
-
-            <div class="mail-snippet truncate">${escapeHtml(mail.snippet)}</div>
+            <span class="mail-time tabular-nums">${escapeHtml(mail.time)}</span>
           </div>
+
+          <div class="mail-subject-row">
+            <span class="mail-subject truncate">${escapeHtml(mail.subject)}</span>
+            ${
+              mail.hasAttachment
+                ? `<svg class="attach-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>`
+                : ""
+            }
+          </div>
+
+          <div class="mail-snippet truncate">${escapeHtml(mail.snippet)}</div>
 
           <div class="quick-actions">
             <button type="button" class="icon-btn" data-action="toggle-read" title="${mail.unread ? "Als gelesen markieren" : "Als ungelesen markieren"}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                 ${
                   mail.unread
                     ? '<path d="M20 6 9 17l-5-5"></path>'
@@ -272,19 +271,19 @@ function renderMailList() {
               </svg>
             </button>
             <button type="button" class="icon-btn ${mail.starred ? "starred" : ""}" data-action="toggle-star" title="${mail.starred ? "Markierung entfernen" : "Mit Stern markieren"}">
-              <svg viewBox="0 0 24 24" fill="${mail.starred ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2">
+              <svg viewBox="0 0 24 24" fill="${mail.starred ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.9">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
               </svg>
             </button>
             <button type="button" class="icon-btn" data-action="archive" title="Archivieren">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                 <rect x="2" y="4" width="20" height="5" rx="1"></rect>
                 <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"></path>
                 <path d="M10 13h4"></path>
               </svg>
             </button>
             <button type="button" class="icon-btn danger" data-action="delete" title="Löschen">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                 <path d="M3 6h18"></path>
                 <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
@@ -376,7 +375,7 @@ async function openMailDetail(mailId) {
       renderAll();
       renderDetail();
     } catch {
-      // Leseansicht bleibt dennoch geöffnet
+      // Leseansicht bleibt geöffnet
     }
   }
 }
@@ -389,22 +388,19 @@ function renderDetail() {
   }
 
   const acc = getAccount(mail.accountId);
-  const accColor = acc?.color || "#EA4335";
 
   const starBtn = $("btnDetailStar");
   starBtn.classList.toggle("starred", Boolean(mail.starred));
   starBtn.querySelector("svg").setAttribute("fill", mail.starred ? "currentColor" : "none");
 
-  const webLink = $("btnDetailOpenWeb");
-  webLink.href = mail.webUrl || "https://mail.google.com/";
-
-  $("replyFromHint").textContent = `Antworten über ${acc?.email || ""}`;
+  $("btnDetailOpenWeb").href = mail.webUrl || "https://mail.google.com/";
+  $("replyFromHint").textContent = `Über ${acc?.email || ""}`;
 
   const attachmentsHtml = (mail.attachments || [])
     .map(
       (att) => `
         <div class="attachment-chip">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
             <polyline points="14 2 14 8 20 8"></polyline>
           </svg>
@@ -436,13 +432,7 @@ function renderDetail() {
           <div><strong>${escapeHtml(mail.sender)}</strong></div>
           <div class="muted truncate">${escapeHtml(mail.senderEmail)}</div>
         </div>
-        <div style="text-align:right; flex-shrink:0;">
-          <div class="muted tabular-nums">${escapeHtml(mail.time)}</div>
-          <div class="detail-provider-tag">
-            <span class="provider-dot" style="background:${escapeHtml(accColor)}"></span>
-            <span>${escapeHtml(acc?.label || "Gmail")}</span>
-          </div>
-        </div>
+        <div class="muted tabular-nums" style="text-align:right; flex:none;">${escapeHtml(mail.time)}</div>
       </div>
     </div>
 
@@ -456,10 +446,7 @@ function renderComposeAccounts() {
   const select = $("composeFrom");
   const enabled = (ui.state?.accounts || []).filter((a) => a.enabled);
   select.innerHTML = enabled
-    .map(
-      (acc) =>
-        `<option value="${escapeHtml(acc.id)}">Gmail · ${escapeHtml(acc.email)}</option>`
-    )
+    .map((acc) => `<option value="${escapeHtml(acc.id)}">${escapeHtml(acc.email)}</option>`)
     .join("");
 
   if (ui.activeAccountId !== "all" && enabled.some((a) => a.id === ui.activeAccountId)) {
@@ -472,18 +459,15 @@ function renderQuickSettings() {
   const accounts = ui.state?.accounts || [];
 
   if (accounts.length === 0) {
-    list.innerHTML = `<div class="account-item"><span class="muted">Keine Konten vorhanden</span></div>`;
+    list.innerHTML = `<div class="account-item"><span class="muted">Noch kein Gmail-Konto verbunden</span></div>`;
   } else {
     list.innerHTML = accounts
       .map(
         (acc) => `
           <div class="account-item">
             <div class="account-item-info">
-              <span class="provider-dot" style="background:${escapeHtml(acc.color || "#EA4335")}"></span>
-              <div class="truncate">
-                <div class="account-item-email truncate">${escapeHtml(acc.email)}</div>
-                <div class="account-item-provider">Gmail API${acc.isDemo ? " · Demo" : ""}</div>
-              </div>
+              <span class="acc-dot" style="background:${escapeHtml(acc.color || "#56CFE1")}"></span>
+              <span class="account-item-email truncate">${escapeHtml(acc.email)}</span>
             </div>
             <input type="checkbox" data-toggle-acc="${escapeHtml(acc.id)}" ${acc.enabled ? "checked" : ""} />
           </div>
@@ -509,15 +493,15 @@ function renderQuickSettings() {
     });
   }
 
+  $("skinSelect").value = ui.state?.settings?.skin || "klassisch";
   $("pollInterval").value = String(ui.state?.settings?.pollIntervalMinutes || 1);
   $("badgeScope").value = ui.state?.settings?.badgeScope || "all";
-  $("toggleDemoMode").checked = Boolean(ui.state?.settings?.demoMode);
 }
 
 function renderAll() {
   if (!ui.state) return;
-  applyTheme(ui.state.settings?.theme);
-  renderHeaderAndBanner();
+  applyAppearance(ui.state.settings);
+  renderHeader();
   renderAccountTabs();
   renderFilterButtons();
   renderMailList();
@@ -543,7 +527,7 @@ $("btnRefresh").addEventListener("click", async () => {
 $("btnCompose").addEventListener("click", () => {
   const enabled = (ui.state?.accounts || []).filter((a) => a.enabled);
   if (enabled.length === 0) {
-    showToast("Bitte verbinde zuerst ein aktives Konto.");
+    showToast("Verbinde zuerst ein Gmail-Konto in den Einstellungen.");
     return;
   }
   renderComposeAccounts();
@@ -582,20 +566,7 @@ $("btnSettings").addEventListener("click", () => {
 });
 
 $("btnSettingsBack").addEventListener("click", () => switchView("inbox"));
-
 $("btnOpenFullOptions").addEventListener("click", () => chrome.runtime.openOptionsPage());
-$("btnOpenOptionsFromBanner").addEventListener("click", () => chrome.runtime.openOptionsPage());
-
-$("btnDemoReceive").addEventListener("click", async () => {
-  try {
-    const resp = await sendBg({ type: "SIMULATE_DEMO_MAIL" });
-    ui.state = resp.state;
-    renderAll();
-    showToast(`Neue E-Mail von ${resp.newMail.sender}`);
-  } catch (err) {
-    showToast(err.message);
-  }
-});
 
 $("searchInput").addEventListener("input", (e) => {
   ui.searchQuery = e.target.value;
@@ -676,6 +647,16 @@ $("quickReplyForm").addEventListener("submit", async (e) => {
 });
 
 // Quick Settings controls
+$("skinSelect").addEventListener("change", async (e) => {
+  const resp = await sendBg({
+    type: "UPDATE_SETTINGS",
+    settings: { skin: e.target.value }
+  });
+  ui.state = resp.state;
+  applyAppearance(ui.state.settings);
+  showToast("Skin gespeichert");
+});
+
 $("pollInterval").addEventListener("change", async (e) => {
   const resp = await sendBg({
     type: "UPDATE_SETTINGS",
@@ -692,18 +673,6 @@ $("badgeScope").addEventListener("change", async (e) => {
   });
   ui.state = resp.state;
   showToast("Badge-Einstellung gespeichert");
-});
-
-$("toggleDemoMode").addEventListener("change", async (e) => {
-  const resp = await sendBg({
-    type: "UPDATE_SETTINGS",
-    settings: { demoMode: e.target.checked, activeAccountId: "all" }
-  });
-  ui.state = resp.state;
-  ui.activeAccountId = "all";
-  renderAll();
-  renderQuickSettings();
-  showToast(e.target.checked ? "Demo-Modus aktiviert" : "Echtbetrieb aktiviert");
 });
 
 $("toastUndoBtn").addEventListener("click", async () => {

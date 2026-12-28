@@ -1,5 +1,5 @@
 /**
- * Myld – Options Page Controller (Gmail Multi-Account)
+ * Myld – Options Page Controller (Gmail Multi-Account, TabZettel/Tachyon Skins)
  */
 
 import { getAccounts, getSettings } from "../lib/storage.js";
@@ -31,12 +31,24 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function applyTheme(theme) {
+function applyAppearance(settings) {
+  const skin = settings?.skin || "klassisch";
+  document.documentElement.setAttribute("data-skin", skin);
+
+  const theme = settings?.theme || "system";
   if (theme === "light" || theme === "dark") {
     document.documentElement.setAttribute("data-theme", theme);
   } else {
     document.documentElement.removeAttribute("data-theme");
   }
+
+  document.querySelectorAll("[data-skin-opt]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.skinOpt === skin));
+  });
+
+  document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.themeOpt === theme));
+  });
 }
 
 let statusTimer = null;
@@ -52,16 +64,13 @@ function showStatus(text, type = "success") {
 
 async function renderPage() {
   const [settings, accounts] = await Promise.all([getSettings(), getAccounts()]);
-  applyTheme(settings.theme);
+  applyAppearance(settings);
 
   $("redirectUriInput").value = getRedirectUri();
   $("googleClientId").value = settings.googleClientId || "";
   $("googleClientSecret").value = settings.googleClientSecret || "";
-
   $("pollInterval").value = String(settings.pollIntervalMinutes || 1);
   $("badgeScope").value = settings.badgeScope || "all";
-  $("themeSelect").value = settings.theme || "system";
-  $("demoModeCheckbox").checked = Boolean(settings.demoMode);
 
   const list = $("realAccountsList");
   if (accounts.length === 0) {
@@ -78,7 +87,7 @@ async function renderPage() {
       (acc) => `
         <div class="account-row">
           <div class="account-left">
-            <span class="provider-dot" style="background:${escapeHtml(acc.color || "#EA4335")}"></span>
+            <span class="acc-dot" style="background:${escapeHtml(acc.color || "#56CFE1")}"></span>
             <div>
               <div><strong>${escapeHtml(acc.email)}</strong></div>
               <div class="muted">Gmail API (OAuth2)</div>
@@ -128,7 +137,29 @@ async function renderPage() {
   });
 }
 
-// Event Listeners
+// Skin & Theme buttons
+document.querySelectorAll("[data-skin-opt]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const resp = await sendBg({
+      type: "UPDATE_SETTINGS",
+      settings: { skin: btn.dataset.skinOpt }
+    });
+    applyAppearance(resp.settings);
+    showStatus("Skin gespeichert.");
+  });
+});
+
+document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const resp = await sendBg({
+      type: "UPDATE_SETTINGS",
+      settings: { theme: btn.dataset.themeOpt }
+    });
+    applyAppearance(resp.settings);
+    showStatus("Farbmodus gespeichert.");
+  });
+});
+
 $("btnCopyRedirect").addEventListener("click", async () => {
   const value = $("redirectUriInput").value;
   try {
@@ -187,25 +218,6 @@ $("pollInterval").addEventListener("change", async (e) => {
 $("badgeScope").addEventListener("change", async (e) => {
   await sendBg({ type: "UPDATE_SETTINGS", settings: { badgeScope: e.target.value } });
   showStatus("Badge-Einstellung aktualisiert.");
-});
-
-$("themeSelect").addEventListener("change", async (e) => {
-  await sendBg({ type: "UPDATE_SETTINGS", settings: { theme: e.target.value } });
-  applyTheme(e.target.value);
-  showStatus("Design aktualisiert.");
-});
-
-$("demoModeCheckbox").addEventListener("change", async (e) => {
-  await sendBg({
-    type: "UPDATE_SETTINGS",
-    settings: { demoMode: e.target.checked, activeAccountId: "all" }
-  });
-  showStatus(e.target.checked ? "Demo-Modus aktiviert." : "Demo-Modus deaktiviert.");
-});
-
-$("btnResetDemo").addEventListener("click", async () => {
-  await sendBg({ type: "RESET_DEMO" });
-  showStatus("Demo-Postfächer auf Anfangszustand zurückgesetzt.");
 });
 
 renderPage();

@@ -1,31 +1,58 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-skin="klassisch">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Myld – Einstellungen & Gmail-Konten</title>
+  <title>Myld – Einstellungen</title>
+  <link rel="stylesheet" href="../skins.css" />
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
-  <div class="page">
+  <main class="page">
     <header class="header">
       <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
-            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
-          </svg>
-        </span>
+        <img src="../icons/icon.svg" alt="Myld" width="28" height="28" />
         <div>
-          <h1>Myld Einstellungen</h1>
-          <p class="muted">Verbinde mehrere Gmail-Konten über die offizielle Google Gmail API (OAuth2).</p>
+          <h1>Myld – Einstellungen</h1>
+          <p class="muted">Multi-Account Gmail-Posteingang über die offizielle Google Gmail API (OAuth2).</p>
         </div>
       </div>
     </header>
 
     <div id="statusBanner" class="status-banner hidden" role="status"></div>
 
-    <!-- Redirect URI Helper -->
+    <!-- Skins & Theme (wie TabZettel & Tachyon) -->
+    <section class="card">
+      <h2>Darstellung</h2>
+      <p class="muted">Wähle einen der vier Skins aus der TabZettel- / Tachyon-Reihe sowie den Farbmodus.</p>
+
+      <div class="skins" role="group" aria-label="Skin auswählen">
+        <button type="button" class="skin-btn" data-skin-opt="klassisch" aria-pressed="true">
+          <b>Klassisch</b>
+          <small>Monospace, ruhig & reduziert</small>
+        </button>
+        <button type="button" class="skin-btn" data-skin-opt="schwebend" aria-pressed="false">
+          <b>Schwebend</b>
+          <small>Geist, schwebende Karte, Petrol-Akzent</small>
+        </button>
+        <button type="button" class="skin-btn" data-skin-opt="zettel" aria-pressed="false">
+          <b>Zettel</b>
+          <small>Outfit, weiche OKLCH-Flächen</small>
+        </button>
+        <button type="button" class="skin-btn" data-skin-opt="fokus" aria-pressed="false">
+          <b>Fokus</b>
+          <small>Schibsted Grotesk, maximal ruhig</small>
+        </button>
+      </div>
+
+      <div class="theme-seg" role="group" aria-label="Farbmodus">
+        <button type="button" class="theme-btn" data-theme-opt="system" aria-pressed="true">System</button>
+        <button type="button" class="theme-btn" data-theme-opt="light" aria-pressed="false">Hell</button>
+        <button type="button" class="theme-btn" data-theme-opt="dark" aria-pressed="false">Dunkel</button>
+      </div>
+    </section>
+
+    <!-- Redirect URI -->
     <section class="card">
       <h2>1. Redirect-URI deiner Erweiterung</h2>
       <p class="muted">
@@ -33,31 +60,24 @@
       </p>
       <div class="copy-row">
         <input id="redirectUriInput" type="text" readonly />
-        <button id="btnCopyRedirect" type="button" class="secondary-btn">Kopieren</button>
+        <button id="btnCopyRedirect" type="button" class="outline-btn">Kopieren</button>
       </div>
     </section>
 
     <!-- Google OAuth2 Credentials -->
     <section class="card">
-      <h2>2. Google OAuth2-Zugangsdaten hinterlegen</h2>
+      <h2>2. Google OAuth2-Zugangsdaten</h2>
       <form id="credentialsForm" class="form-stack">
-        <div class="provider-box">
-          <div class="provider-head">
-            <span class="provider-dot gmail"></span>
-            <h3>Google Gmail API</h3>
-          </div>
-          <div class="field">
-            <label for="googleClientId">Google Client-ID</label>
-            <input id="googleClientId" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
-          </div>
-          <div class="field">
-            <label for="googleClientSecret">Google Client-Secret (optional, empfohlen für dauerhaften Auto-Refresh)</label>
-            <input id="googleClientSecret" type="password" placeholder="GOCSPX-..." autocomplete="off" />
-          </div>
+        <div class="field">
+          <label for="googleClientId">Google Client-ID</label>
+          <input id="googleClientId" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
         </div>
-
+        <div class="field">
+          <label for="googleClientSecret">Google Client-Secret (optional, empfohlen für dauerhaften Auto-Refresh)</label>
+          <input id="googleClientSecret" type="password" placeholder="GOCSPX-..." autocomplete="off" />
+        </div>
         <div class="form-actions">
-          <button type="submit" class="primary-btn">API-Daten speichern</button>
+          <button type="submit" class="outline-btn">API-Daten speichern</button>
         </div>
       </form>
     </section>
@@ -67,13 +87,9 @@
       <div class="card-head">
         <div>
           <h2>3. Gmail-Konten verbinden & verwalten</h2>
-          <p class="muted">Du kannst beliebig viele Gmail-Postfächer gleichzeitig verbinden.</p>
+          <p class="muted">Verbinde beliebig viele Gmail-Postfächer gleichzeitig.</p>
         </div>
-        <div class="connect-buttons">
-          <button id="btnConnectGmail" type="button" class="primary-btn">
-            <span>+ Gmail verbinden</span>
-          </button>
-        </div>
+        <button id="btnConnectGmail" type="button" class="outline-btn">+ Gmail verbinden</button>
       </div>
 
       <div id="realAccountsList" class="accounts-table"></div>
@@ -81,7 +97,7 @@
 
     <!-- General Settings -->
     <section class="card">
-      <h2>Allgemeine Einstellungen</h2>
+      <h2>Abruf & Badge</h2>
       <div class="settings-list">
         <div class="setting-row">
           <div>
@@ -99,39 +115,16 @@
         <div class="setting-row">
           <div>
             <strong>Badge-Zähler im Browser-Icon</strong>
-            <div class="muted">Zählt ungelesene Mails aus allen aktiven Konten oder nur dem gewählten Tab.</div>
+            <div class="muted">Zählt ungelesene E-Mails aus allen aktiven Konten oder nur dem gewählten Tab.</div>
           </div>
           <select id="badgeScope">
             <option value="all">Alle aktiven Konten</option>
             <option value="selected">Nur gewähltes Konto</option>
           </select>
         </div>
-
-        <div class="setting-row">
-          <div>
-            <strong>Erscheinungsbild</strong>
-            <div class="muted">Folgt dem System oder erzwingt helles/dunkles Design.</div>
-          </div>
-          <select id="themeSelect">
-            <option value="system">Systemstandard</option>
-            <option value="light">Hell</option>
-            <option value="dark">Dunkel</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <strong>Demo-Modus mit Beispieldaten</strong>
-            <div class="muted">Zeigt lokale Beispiel-Mails, solange du noch testen möchtest.</div>
-          </div>
-          <div class="demo-controls">
-            <input id="demoModeCheckbox" type="checkbox" />
-            <button id="btnResetDemo" type="button" class="secondary-btn">Demo zurücksetzen</button>
-          </div>
-        </div>
       </div>
     </section>
-  </div>
+  </main>
 
   <script type="module" src="options.js"></script>
 </body>

@@ -1,7 +1,7 @@
 /**
  * Myld – Manifest V3 Background Service Worker (Gmail Multi-Account)
  * Verantwortlich für Hintergrund-Sync (chrome.alarms), Google OAuth2,
- * Gmail API Aktionen, Demo-Modus und das Live-Ungelesen-Badge.
+ * Gmail API Aktionen und das Live-Ungelesen-Badge.
  */
 
 import {
@@ -12,8 +12,7 @@ import {
   upsertAccount,
   deleteAccount,
   getMailCache,
-  saveMailCache,
-  saveDemoState
+  saveMailCache
 } from "../lib/storage.js";
 import {
   connectGoogleAccount,
@@ -30,14 +29,9 @@ import {
   untrashGmailMessage,
   sendGmailMessage
 } from "../lib/gmail-api.js";
-import {
-  ensureDemoState,
-  resetDemoState,
-  simulateIncomingDemoMail
-} from "../lib/mock-provider.js";
 
 const POLL_ALARM_NAME = "myld-poll";
-const ACCOUNT_COLORS = ["#EA4335", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
+const ACCOUNT_COLORS = ["#56CFE1", "#F4A261", "#2FA9A0", "#C23A5B", "#8B5CF6", "#D97706"];
 
 async function schedulePollAlarm() {
   const settings = await getSettings();
@@ -52,36 +46,17 @@ function getAccountShortLabel(email) {
 }
 
 async function buildUiState() {
-  const settings = await getSettings();
-  const realAccounts = await getAccounts();
+  const [settings, accounts, cache] = await Promise.all([
+    getSettings(),
+    getAccounts(),
+    getMailCache()
+  ]);
 
-  if (settings.demoMode) {
-    const demo = await ensureDemoState();
-    const enabledIds = new Set(demo.accounts.filter((a) => a.enabled).map((a) => a.id));
-    const activeMails = demo.mails.filter((m) => !m.archived && !m.deleted && enabledIds.has(m.accountId));
-
-    const unreadByAccount = {};
-    for (const acc of demo.accounts) {
-      unreadByAccount[acc.id] = activeMails.filter((m) => m.accountId === acc.id && m.unread).length;
-    }
-
-    return {
-      settings,
-      isDemo: true,
-      realAccountsCount: realAccounts.length,
-      accounts: demo.accounts,
-      mails: activeMails,
-      unreadByAccount,
-      lastSync: Date.now()
-    };
-  }
-
-  const cache = await getMailCache();
-  const enabledIds = new Set(realAccounts.filter((a) => a.enabled).map((a) => a.id));
+  const enabledIds = new Set(accounts.filter((a) => a.enabled).map((a) => a.id));
   const mails = [];
   const unreadByAccount = {};
 
-  for (const acc of realAccounts) {
+  for (const acc of accounts) {
     const entry = cache.byAccount[acc.id] || { unreadCount: 0, messages: [] };
     unreadByAccount[acc.id] = acc.enabled ? Number(entry.unreadCount || 0) : 0;
     if (enabledIds.has(acc.id) && Array.isArray(entry.messages)) {
@@ -93,9 +68,7 @@ async function buildUiState() {
 
   return {
     settings,
-    isDemo: false,
-    realAccountsCount: realAccounts.length,
-    accounts: realAccounts.map(({ accessToken, refreshToken, ...safe }) => safe),
+    accounts: accounts.map(({ accessToken, refreshToken, ...safe }) => safe),
     mails,
     unreadByAccount,
     lastSync: cache.lastSync
@@ -113,7 +86,7 @@ async function updateBadge() {
     count = Object.values(unreadByAccount).reduce((sum, n) => sum + Number(n || 0), 0);
   }
 
-  await chrome.action.setBadgeBackgroundColor({ color: "#DC2626" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#A1423A" });
   if (chrome.action.setBadgeTextColor) {
     await chrome.action.setBadgeTextColor({ color: "#FFFFFF" });
   }
@@ -122,7 +95,7 @@ async function updateBadge() {
   });
 }
 
-async function syncRealAccount(account, settings) {
+async function syncAccount(account, settings) {
   try {
     const accessToken = await ensureValidAccessToken(account, settings);
     return await fetchGmailInbox(accessToken, account, 25);
@@ -139,20 +112,16 @@ async function syncRealAccount(account, settings) {
 }
 
 async function syncAllAccounts() {
-  const settings = await getSettings();
-  if (settings.demoMode) {
-    await ensureDemoState();
-    await updateBadge();
-    return buildUiState();
-  }
-
-  const accounts = await getAccounts();
-  const cache = await getMailCache();
+  const [settings, accounts, cache] = await Promise.all([
+    getSettings(),
+    getAccounts(),
+    getMailCache()
+  ]);
 
   for (const acc of accounts) {
     if (!acc.enabled) continue;
     try {
-      const result = await syncRealAccount(acc, settings);
+      const result = await syncAccount(acc, settings);
       cache.byAccount[acc.id] = {
         unreadCount: result.unreadCount,
         messages: result.messages,
@@ -162,7 +131,7 @@ async function syncAllAccounts() {
         await upsertAccount({ ...acc, authError: null });
       }
     } catch {
-      // Fehler ist bereits am Account vermerkt; andere Konten weiter synchronisieren
+      // Fehler am Account gespeichert; übrige Konten weiter synchronisieren
     }
   }
 
@@ -173,8 +142,7 @@ async function syncAllAccounts() {
 }
 
 async function handleConnectGmailAccount() {
-  const settings = await getSettings();
-  const existing = await getAccounts();
+  const [settings, existing] = await Promise.all([getSettings(), getAccounts()]);
 
   const tokens = await connectGoogleAccount(settings);
   const profile = await fetchGmailProfile(tokens.accessToken);
@@ -194,62 +162,16 @@ async function handleConnectGmailAccount() {
   };
 
   await upsertAccount(account);
-
-  // Sobald ein echtes Gmail-Konto verbunden wurde, automatisch aus dem Demo-Modus wechseln
-  if (settings.demoMode) {
-    await saveSettings({ demoMode: false, activeAccountId: "all" });
-  }
-
   const state = await syncAllAccounts();
-  return { account: { id: account.id, email: account.email, provider: "gmail" }, state };
+  return { account: { id: account.id, email: account.email }, state };
 }
 
-async function handleDemoMailAction({ action, mailId, accountId }) {
-  const demo = await ensureDemoState();
-
-  if (action === "mark-all-read") {
-    const affectedIds = [];
-    for (const m of demo.mails) {
-      if (!m.archived && !m.deleted && m.unread && (!accountId || accountId === "all" || m.accountId === accountId)) {
-        m.unread = false;
-        affectedIds.push(m.id);
-      }
-    }
-    await saveDemoState(demo);
-    await updateBadge();
-    return { affectedIds, state: await buildUiState() };
-  }
-
-  const mail = demo.mails.find((m) => m.id === mailId);
-  if (!mail) {
-    throw new Error("E-Mail nicht gefunden.");
-  }
-
-  if (action === "toggle-read") {
-    mail.unread = !mail.unread;
-  } else if (action === "mark-read") {
-    mail.unread = false;
-  } else if (action === "toggle-star") {
-    mail.starred = !mail.starred;
-  } else if (action === "archive") {
-    mail.archived = true;
-  } else if (action === "unarchive") {
-    mail.archived = false;
-  } else if (action === "delete") {
-    mail.deleted = true;
-  } else if (action === "undelete") {
-    mail.deleted = false;
-  }
-
-  await saveDemoState(demo);
-  await updateBadge();
-  return { undoId: mail.id, state: await buildUiState() };
-}
-
-async function handleRealMailAction({ action, mailId, accountId, value }) {
-  const settings = await getSettings();
-  const accounts = await getAccounts();
-  const cache = await getMailCache();
+async function handleMailAction({ action, mailId, accountId, value }) {
+  const [settings, accounts, cache] = await Promise.all([
+    getSettings(),
+    getAccounts(),
+    getMailCache()
+  ]);
 
   if (action === "mark-all-read") {
     const targetAccounts = accounts.filter(
@@ -325,24 +247,15 @@ async function handleRealMailAction({ action, mailId, accountId, value }) {
 }
 
 async function handleSendReply({ accountId, mailId, text }) {
-  const settings = await getSettings();
-  const nowTime = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const [settings, accounts, cache] = await Promise.all([
+    getSettings(),
+    getAccounts(),
+    getMailCache()
+  ]);
 
-  if (settings.demoMode) {
-    const demo = await ensureDemoState();
-    const mail = demo.mails.find((m) => m.id === mailId);
-    if (!mail) throw new Error("E-Mail nicht gefunden.");
-    mail.replies = mail.replies || [];
-    mail.replies.push({ text, time: nowTime });
-    await saveDemoState(demo);
-    return { state: await buildUiState() };
-  }
-
-  const accounts = await getAccounts();
   const acc = accounts.find((a) => a.id === accountId);
   if (!acc) throw new Error("Konto nicht gefunden.");
 
-  const cache = await getMailCache();
   const entry = cache.byAccount[acc.id];
   const mail = entry?.messages?.find((m) => m.id === mailId);
   if (!mail) throw new Error("Ursprungs-E-Mail nicht gefunden.");
@@ -357,6 +270,7 @@ async function handleSendReply({ accountId, mailId, text }) {
     inReplyTo: mail.messageIdHeader || null
   });
 
+  const nowTime = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   mail.replies = mail.replies || [];
   mail.replies.push({ text, time: nowTime });
   await saveMailCache(cache);
@@ -364,12 +278,7 @@ async function handleSendReply({ accountId, mailId, text }) {
 }
 
 async function handleSendMail({ accountId, to, subject, text }) {
-  const settings = await getSettings();
-  if (settings.demoMode) {
-    return { sentTo: to, state: await buildUiState() };
-  }
-
-  const accounts = await getAccounts();
+  const [settings, accounts] = await Promise.all([getSettings(), getAccounts()]);
   const acc = accounts.find((a) => a.id === accountId);
   if (!acc) throw new Error("Absender-Konto nicht gefunden.");
 
@@ -381,7 +290,7 @@ async function handleSendMail({ accountId, to, subject, text }) {
 
 // Lifecycle Hooks
 chrome.runtime.onInstalled.addListener(async () => {
-  await ensureDemoState();
+  await chrome.storage.local.remove("demoState");
   await schedulePollAlarm();
   await syncAllAccounts();
 });
@@ -413,10 +322,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case "MAIL_ACTION": {
-        const settings = await getSettings();
-        const result = settings.demoMode
-          ? await handleDemoMailAction(message)
-          : await handleRealMailAction(message);
+        const result = await handleMailAction(message);
         return { ok: true, ...result };
       }
 
@@ -436,19 +342,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       case "TOGGLE_ACCOUNT": {
-        const settings = await getSettings();
-        if (settings.demoMode) {
-          const demo = await ensureDemoState();
-          const target = demo.accounts.find((a) => a.id === message.accountId);
-          if (target) target.enabled = Boolean(message.enabled);
-          await saveDemoState(demo);
-        } else {
-          const accounts = await getAccounts();
-          const target = accounts.find((a) => a.id === message.accountId);
-          if (target) {
-            target.enabled = Boolean(message.enabled);
-            await saveAccounts(accounts);
-          }
+        const accounts = await getAccounts();
+        const target = accounts.find((a) => a.id === message.accountId);
+        if (target) {
+          target.enabled = Boolean(message.enabled);
+          await saveAccounts(accounts);
         }
         await updateBadge();
         return { ok: true, state: await buildUiState() };
@@ -467,18 +365,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         await updateBadge();
         return { ok: true, settings: nextSettings, state: await buildUiState() };
-      }
-
-      case "SIMULATE_DEMO_MAIL": {
-        const newMail = await simulateIncomingDemoMail();
-        await updateBadge();
-        return { ok: true, newMail, state: await buildUiState() };
-      }
-
-      case "RESET_DEMO": {
-        await resetDemoState();
-        await updateBadge();
-        return { ok: true, state: await buildUiState() };
       }
 
       default:
