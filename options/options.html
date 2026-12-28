@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Myld – Einstellungen & Konten</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+          </svg>
+        </span>
+        <div>
+          <h1>Myld Einstellungen</h1>
+          <p class="muted">Verbinde mehrere Gmail- und Outlook-Konten über offizielle OAuth2-APIs.</p>
+        </div>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="status-banner hidden" role="status"></div>
+
+    <!-- Redirect URI Helper -->
+    <section class="card">
+      <h2>1. Redirect-URI deiner Erweiterung</h2>
+      <p class="muted">
+        Trage genau diese URL in der Google Cloud Console (Webanwendung) und in Microsoft Entra ID (Single-Page-Anwendung) als Weiterleitungs-URI ein:
+      </p>
+      <div class="copy-row">
+        <input id="redirectUriInput" type="text" readonly />
+        <button id="btnCopyRedirect" type="button" class="secondary-btn">Kopieren</button>
+      </div>
+    </section>
+
+    <!-- OAuth2 Credentials -->
+    <section class="card">
+      <h2>2. OAuth2 Client-IDs hinterlegen</h2>
+      <form id="credentialsForm" class="form-grid">
+        <div class="provider-box">
+          <div class="provider-head">
+            <span class="provider-dot gmail"></span>
+            <h3>Google Gmail API</h3>
+          </div>
+          <div class="field">
+            <label for="googleClientId">Google Client-ID</label>
+            <input id="googleClientId" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
+          </div>
+          <div class="field">
+            <label for="googleClientSecret">Google Client-Secret (optional, empfohlen für dauerhaften Auto-Refresh)</label>
+            <input id="googleClientSecret" type="password" placeholder="GOCSPX-..." autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="provider-box">
+          <div class="provider-head">
+            <span class="provider-dot outlook"></span>
+            <h3>Microsoft Graph (Outlook / M365)</h3>
+          </div>
+          <div class="field">
+            <label for="microsoftClientId">Anwendungs-ID (Client-ID)</label>
+            <input id="microsoftClientId" type="text" placeholder="00000000-0000-0000-0000-000000000000" />
+          </div>
+          <div class="field">
+            <label for="microsoftTenantId">Mandanten-ID (Standard: common für Privat + Geschäftskonten)</label>
+            <input id="microsoftTenantId" type="text" placeholder="common" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="primary-btn">API-Daten speichern</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Connected Accounts -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>3. Konten verbinden & verwalten</h2>
+          <p class="muted">Du kannst beliebig viele Gmail- und Outlook-Postfächer gleichzeitig verbinden.</p>
+        </div>
+        <div class="connect-buttons">
+          <button id="btnConnectGmail" type="button" class="secondary-btn">
+            <span class="provider-dot gmail"></span>
+            <span>+ Gmail verbinden</span>
+          </button>
+          <button id="btnConnectOutlook" type="button" class="secondary-btn">
+            <span class="provider-dot outlook"></span>
+            <span>+ Outlook verbinden</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="realAccountsList" class="accounts-table"></div>
+    </section>
+
+    <!-- General Settings -->
+    <section class="card">
+      <h2>Allgemeine Einstellungen</h2>
+      <div class="settings-list">
+        <div class="setting-row">
+          <div>
+            <strong>Abruf-Intervall</strong>
+            <div class="muted">Wie oft Myld im Hintergrund nach neuen E-Mails sucht.</div>
+          </div>
+          <select id="pollInterval">
+            <option value="1">Alle 1 Minute</option>
+            <option value="3">Alle 3 Minuten</option>
+            <option value="5">Alle 5 Minuten</option>
+            <option value="15">Alle 15 Minuten</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Badge-Zähler im Browser-Icon</strong>
+            <div class="muted">Zählt ungelesene Mails aus allen aktiven Konten oder nur dem gewählten Tab.</div>
+          </div>
+          <select id="badgeScope">
+            <option value="all">Alle aktiven Konten</option>
+            <option value="selected">Nur gewähltes Konto</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Erscheinungsbild</strong>
+            <div class="muted">Folgt dem System oder erzwingt helles/dunkles Design.</div>
+          </div>
+          <select id="themeSelect">
+            <option value="system">Systemstandard</option>
+            <option value="light">Hell</option>
+            <option value="dark">Dunkel</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Demo-Modus mit Beispieldaten</strong>
+            <div class="muted">Zeigt lokale Beispiel-Mails, solange du noch testen möchtest.</div>
+          </div>
+          <div class="demo-controls">
+            <input id="demoModeCheckbox" type="checkbox" />
+            <button id="btnResetDemo" type="button" class="secondary-btn">Demo zurücksetzen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>
