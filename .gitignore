@@ -9,6 +9,10 @@ desktop.ini
 *.log
 *.tmp
 
+# Build / Release ZIPs
+dist/
+*.zip
+
 # Local secrets / overrides (falls später genutzt)
 .env
 .env.local

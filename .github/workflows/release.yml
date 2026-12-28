@@ -1,0 +1,56 @@
+name: Release
+
+# Legt zu jeder Version ein GitHub-Release mit ZIP an, falls es noch keins gibt.
+# Startet bei einem Versions-Tag (v1.0.0), bei neuen Release-Notizen auf main
+# (dann gilt die Version aus manifest.json) oder von Hand.
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: [".github/release-notes/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vorhandener Tag, z. B. v1.0.0"
+        required: true
+
+concurrency: release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Version prüfen, ZIP bauen, Release anlegen
+        run: |
+          set -euo pipefail
+          TAG="${TAG:-v$(jq -r .version manifest.json)}"
+          version="${TAG#v}"
+          if ! git rev-parse --verify "refs/tags/$TAG" > /dev/null 2>&1; then
+            echo "Tag $TAG existiert noch nicht – noch kein Release angelegt."
+            exit 0
+          fi
+          test "$(git show "refs/tags/$TAG:manifest.json" | jq -r .version)" = "$version"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG gibt es schon."
+            exit 0
+          fi
+          notes=".github/release-notes/$TAG.md"
+          if [ -f "$notes" ]; then
+            cp "$notes" /tmp/release-notes.md
+            args=(--notes-file /tmp/release-notes.md)
+          else
+            args=(--generate-notes)
+          fi
+          git checkout "refs/tags/$TAG"
+          zip="myld-$version.zip"
+          python3 scripts/pack.py "$zip"
+          gh release create "$TAG" "$zip" --verify-tag --title "Myld $version" "${args[@]}"
