@@ -88,6 +88,7 @@ function switchView(viewName) {
   $("viewDetail").classList.toggle("hidden", viewName !== "detail");
   $("viewCompose").classList.toggle("hidden", viewName !== "compose");
   $("viewSettings").classList.toggle("hidden", viewName !== "settings");
+  $("btnSettings").setAttribute("aria-pressed", String(viewName === "settings"));
 }
 
 function getTotalUnread() {
@@ -577,6 +578,10 @@ $("composeForm").addEventListener("submit", async (e) => {
 });
 
 $("btnSettings").addEventListener("click", () => {
+  if (ui.activeView === "settings") {
+    switchView("inbox");
+    return;
+  }
   renderQuickSettings();
   switchView("settings");
 });
