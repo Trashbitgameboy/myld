@@ -72,7 +72,8 @@ textarea {
 }
 
 button,
-a.icon-btn {
+a.icon-btn,
+a.outline-btn {
   border: 0;
   border-radius: var(--radius);
   padding: 5px 8px;
@@ -90,13 +91,16 @@ a.icon-btn {
 button:hover:not(:disabled),
 button:focus-visible,
 a.icon-btn:hover,
-a.icon-btn:focus-visible {
+a.icon-btn:focus-visible,
+a.outline-btn:hover,
+a.outline-btn:focus-visible {
   background: var(--hover);
   color: var(--text);
 }
 
 button:focus-visible,
-a.icon-btn:focus-visible {
+a.icon-btn:focus-visible,
+a.outline-btn:focus-visible {
   outline: 1px solid var(--muted);
   outline-offset: -1px;
 }
@@ -145,6 +149,16 @@ button:disabled {
 
 .outline-btn:hover:not(:disabled) {
   border-color: var(--muted);
+}
+
+.gmail-btn {
+  padding: 4px 8px;
+}
+
+.gmail-btn svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.8;
 }
 
 .full-width {

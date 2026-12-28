@@ -6,7 +6,7 @@ const ui = {
   state: null,
   activeView: "inbox", // inbox | detail | compose | settings
   activeAccountId: "all",
-  activeFilter: "all", // all | unread | starred
+  activeFilter: "unread", // unread | all | starred
   searchQuery: "",
   selectedMailId: null,
   lastUndo: null,
@@ -102,10 +102,27 @@ function formatSyncTime(ts) {
   return `Synchronisiert · ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+function updateGmailShortcutHref() {
+  const link = $("btnOpenGmail");
+  if (!link) return;
+  const enabled = (ui.state?.accounts || []).filter((a) => a.enabled);
+  const targetAcc =
+    ui.activeAccountId !== "all"
+      ? getAccount(ui.activeAccountId)
+      : enabled.length === 1
+        ? enabled[0]
+        : null;
+
+  link.href = targetAcc?.email
+    ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(targetAcc.email)}`
+    : "https://mail.google.com/";
+}
+
 function renderHeader() {
   const totalUnread = getTotalUnread();
   $("headerUnreadText").textContent = `${totalUnread} ungelesen`;
   $("syncStatus").textContent = formatSyncTime(ui.state?.lastSync);
+  updateGmailShortcutHref();
 
   const authErrors = (ui.state?.accounts || []).filter((a) => a.enabled && a.authError);
   const alertBox = $("authAlert");
@@ -177,6 +194,7 @@ function renderAccountTabs() {
   container.querySelectorAll("[data-account-tab]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       ui.activeAccountId = btn.dataset.accountTab;
+      updateGmailShortcutHref();
       renderAccountTabs();
       renderMailList();
       try {
@@ -228,12 +246,22 @@ function renderMailList() {
   });
 
   if (filtered.length === 0) {
+    const showAllBtn = ui.activeFilter === "unread" && mails.length > 0;
     list.innerHTML = `
       <div class="empty-state">
-        <p class="empty-title">Alles erledigt</p>
-        <p>Keine E-Mails für den aktuellen Filter vorhanden.</p>
+        <p class="empty-title">${ui.activeFilter === "unread" ? "Keine ungelesenen E-Mails" : "Alles erledigt"}</p>
+        <p>${ui.activeFilter === "unread" ? "Dein Posteingang ist auf dem neuesten Stand." : "Keine E-Mails für den aktuellen Filter vorhanden."}</p>
+        ${showAllBtn ? '<button id="btnShowAllMails" type="button" class="outline-btn">Alle E-Mails anzeigen</button>' : ""}
       </div>
     `;
+    const btnAll = $("btnShowAllMails");
+    if (btnAll) {
+      btnAll.addEventListener("click", () => {
+        ui.activeFilter = "all";
+        renderFilterButtons();
+        renderMailList();
+      });
+    }
     return;
   }
 
