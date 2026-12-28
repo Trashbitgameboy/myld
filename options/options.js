@@ -106,8 +106,11 @@ async function renderPage() {
   $("redirectUriInput").value = getRedirectUri();
   $("googleClientId").value = settings.googleClientId || "";
   $("googleClientSecret").value = settings.googleClientSecret || "";
+  $("geminiApiKey").value = settings.geminiApiKey || "";
+  $("aiToneSelect").value = settings.aiTone || "locker";
   $("pollInterval").value = String(settings.pollIntervalMinutes || 1);
   $("badgeScope").value = settings.badgeScope || "all";
+  updateMicStatus();
 
   const list = $("realAccountsList");
   if (accounts.length === 0) {
@@ -244,6 +247,56 @@ $("btnConnectGmail").addEventListener("click", async (e) => {
     showStatus(err.message, "error");
   } finally {
     button.disabled = false;
+  }
+});
+
+async function updateMicStatus() {
+  const statusEl = $("micStatusText");
+  const btn = $("btnGrantMic");
+  if (!statusEl || !btn) return;
+
+  try {
+    const res = await navigator.permissions.query({ name: "microphone" });
+    if (res.state === "granted") {
+      statusEl.textContent = "Freigegeben – Diktieren im Myld-Popup ist einsatzbereit.";
+      btn.textContent = "✓ Mikrofon aktiv";
+    } else if (res.state === "denied") {
+      statusEl.textContent = "Blockiert – bitte Mikrofon in den Browser-Website-Einstellungen für Myld erlauben.";
+      btn.textContent = "🎙 Erneut prüfen";
+    } else {
+      statusEl.textContent = "Noch nicht freigegeben – einmal klicken, um Diktieren im Popup zu erlauben.";
+      btn.textContent = "🎙 Mikrofon freigeben";
+    }
+  } catch {
+    statusEl.textContent = "Klicke auf „Mikrofon freigeben“, um Voice-to-Text im Popup zu aktivieren.";
+  }
+}
+
+$("aiForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await sendBg({
+      type: "UPDATE_SETTINGS",
+      settings: {
+        geminiApiKey: $("geminiApiKey").value.trim(),
+        aiTone: $("aiToneSelect").value
+      }
+    });
+    showStatus("KI-Einstellungen gespeichert.");
+  } catch (err) {
+    showStatus(err.message, "error");
+  }
+});
+
+$("btnGrantMic").addEventListener("click", async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((t) => t.stop());
+    await updateMicStatus();
+    showStatus("Mikrofon erfolgreich für Myld freigegeben!");
+  } catch {
+    await updateMicStatus();
+    showStatus("Mikrofonzugriff wurde nicht erteilt.", "error");
   }
 });
 

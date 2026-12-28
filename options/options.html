@@ -100,6 +100,48 @@
       <div id="realAccountsList" class="accounts-table"></div>
     </section>
 
+    <!-- AI & Voice-to-Text -->
+    <section class="card">
+      <h2>KI-Antworten &amp; Spracheingabe</h2>
+      <p class="muted">
+        Diktiere kurze Stichworte in der Schnellantwort und lass sie von Google Gemini (<code class="inline-code">gemini-2.5-flash</code>) sauber ausformulieren.
+      </p>
+
+      <form id="aiForm" class="form-stack">
+        <div class="field">
+          <label for="geminiApiKey">
+            Gemini API-Key (kostenlos über
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="ext-link">Google AI Studio</a>)
+          </label>
+          <input id="geminiApiKey" type="password" placeholder="AIzaSy..." autocomplete="off" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>Standard-Tonfall für KI-Antworten</strong>
+            <div class="muted">Kann im Popup jederzeit pro E-Mail umgestellt werden.</div>
+          </div>
+          <select id="aiToneSelect">
+            <option value="locker">Locker</option>
+            <option value="professionell">Professionell</option>
+            <option value="kurz">Kurz</option>
+          </select>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="outline-btn">KI-Einstellungen speichern</button>
+        </div>
+      </form>
+
+      <div class="mic-row">
+        <div>
+          <strong>Mikrofon für Voice-to-Text</strong>
+          <div id="micStatusText" class="muted">Status wird geprüft …</div>
+        </div>
+        <button id="btnGrantMic" type="button" class="outline-btn">🎙 Mikrofon freigeben</button>
+      </div>
+    </section>
+
     <!-- General Settings -->
     <section class="card">
       <h2>Abruf & Badge</h2>

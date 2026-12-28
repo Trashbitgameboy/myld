@@ -10,7 +10,11 @@ const ui = {
   searchQuery: "",
   selectedMailId: null,
   lastUndo: null,
-  toastTimer: null
+  toastTimer: null,
+  recognition: null,
+  isRecording: false,
+  voiceBaseText: "",
+  previousRawReply: null
 };
 
 const $ = (id) => document.getElementById(id);
@@ -65,24 +69,50 @@ function applyAppearance(settings) {
   }
 }
 
-function showToast(message, undoFn = null) {
+function showToast(message, actionFn = null, actionLabel = "Rückgängig") {
   const bar = $("toastBar");
   const msg = $("toastMessage");
   const undoBtn = $("toastUndoBtn");
 
   msg.textContent = message;
-  ui.lastUndo = undoFn;
-  undoBtn.classList.toggle("hidden", !undoFn);
+  ui.lastUndo = actionFn;
+  undoBtn.textContent = actionLabel;
+  undoBtn.classList.toggle("hidden", !actionFn);
   bar.classList.remove("hidden");
 
   clearTimeout(ui.toastTimer);
   ui.toastTimer = setTimeout(() => {
     bar.classList.add("hidden");
     ui.lastUndo = null;
-  }, 4500);
+  }, 5000);
+}
+
+function stopVoiceRecognition() {
+  if (ui.recognition && ui.isRecording) {
+    try {
+      ui.recognition.stop();
+    } catch {
+      // Ignorieren
+    }
+  }
+  ui.isRecording = false;
+  const btn = $("btnVoiceReply");
+  if (btn) btn.classList.remove("recording");
+  const lbl = $("voiceLabel");
+  if (lbl) lbl.textContent = "Diktieren";
+}
+
+function updateAiButtonLabel() {
+  const lbl = $("aiLabel");
+  const input = $("quickReplyText");
+  if (!lbl || !input) return;
+  lbl.textContent = input.value.trim() ? "Ausformulieren" : "KI-Antwort";
 }
 
 function switchView(viewName) {
+  if (viewName !== "detail") {
+    stopVoiceRecognition();
+  }
   ui.activeView = viewName;
   $("viewInbox").classList.toggle("hidden", viewName !== "inbox");
   $("viewDetail").classList.toggle("hidden", viewName !== "detail");
@@ -401,6 +431,11 @@ async function openMailDetail(mailId) {
   const mail = (ui.state?.mails || []).find((m) => m.id === mailId);
   if (!mail) return;
   ui.selectedMailId = mailId;
+  ui.previousRawReply = null;
+  $("btnUndoAi").classList.add("hidden");
+  $("quickReplyText").value = "";
+  $("replyToneSelect").value = ui.state?.settings?.aiTone || "locker";
+  updateAiButtonLabel();
   switchView("detail");
   renderDetail();
 
@@ -668,8 +703,164 @@ $("btnDetailDelete").addEventListener("click", () => {
   if (mail) runMailAction("delete", mail.id, mail.accountId, true);
 });
 
+$("quickReplyText").addEventListener("input", () => {
+  updateAiButtonLabel();
+});
+
+$("replyToneSelect").addEventListener("change", async (e) => {
+  try {
+    const resp = await sendBg({
+      type: "UPDATE_SETTINGS",
+      settings: { aiTone: e.target.value }
+    });
+    ui.state = resp.state;
+  } catch {
+    // Ignorieren
+  }
+});
+
+// Voice-to-Text (Web Speech API, de-DE)
+$("btnVoiceReply").addEventListener("click", () => {
+  if (ui.isRecording) {
+    stopVoiceRecognition();
+    showToast("Diktat beendet");
+    return;
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    showToast("Spracherkennung wird von diesem Browser nicht unterstützt.");
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = "de-DE";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  ui.recognition = recognition;
+  ui.voiceBaseText = $("quickReplyText").value.trim();
+
+  recognition.onstart = () => {
+    ui.isRecording = true;
+    $("btnVoiceReply").classList.add("recording");
+    $("voiceLabel").textContent = "Stopp";
+    $("replyFromHint").textContent = "Höre zu (de-DE) …";
+  };
+
+  recognition.onresult = (event) => {
+    let finalTranscript = "";
+    let interimTranscript = "";
+    for (let i = 0; i < event.results.length; i++) {
+      const part = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        finalTranscript += part;
+      } else {
+        interimTranscript += part;
+      }
+    }
+    const combined = `${finalTranscript}${interimTranscript}`.trim();
+    $("quickReplyText").value = ui.voiceBaseText ? `${ui.voiceBaseText} ${combined}` : combined;
+    updateAiButtonLabel();
+  };
+
+  recognition.onerror = (event) => {
+    stopVoiceRecognition();
+    const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
+    const acc = mail ? getAccount(mail.accountId) : null;
+    $("replyFromHint").textContent = `Über ${acc?.email || ""}`;
+
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      showToast(
+        "Mikrofon bitte einmal in den Einstellungen freigeben.",
+        () => chrome.runtime.openOptionsPage(),
+        "Freigeben"
+      );
+    } else if (event.error === "no-speech") {
+      showToast("Keine Sprache erkannt.");
+    } else if (event.error !== "aborted") {
+      showToast(`Spracheingabe-Fehler: ${event.error}`);
+    }
+  };
+
+  recognition.onend = () => {
+    stopVoiceRecognition();
+    const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
+    const acc = mail ? getAccount(mail.accountId) : null;
+    $("replyFromHint").textContent = `Über ${acc?.email || ""}`;
+  };
+
+  try {
+    recognition.start();
+  } catch (err) {
+    stopVoiceRecognition();
+    showToast(err.message || "Spracheingabe konnte nicht gestartet werden.");
+  }
+});
+
+// Gemini KI-Antwort / Stichworte ausformulieren
+$("btnAiDraft").addEventListener("click", async () => {
+  stopVoiceRecognition();
+  const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
+  if (!mail) return;
+
+  if (!ui.state?.settings?.geminiApiKey) {
+    showToast(
+      "Bitte hinterlege deinen Gemini API-Key in den Einstellungen.",
+      () => chrome.runtime.openOptionsPage(),
+      "Einstellungen"
+    );
+    return;
+  }
+
+  const input = $("quickReplyText");
+  const rawNotes = input.value.trim();
+  ui.previousRawReply = rawNotes;
+
+  const btn = $("btnAiDraft");
+  btn.disabled = true;
+  $("aiLabel").textContent = "Formuliert …";
+
+  try {
+    const resp = await sendBg({
+      type: "GENERATE_AI_REPLY",
+      accountId: mail.accountId,
+      mailId: mail.id,
+      notes: rawNotes,
+      tone: $("replyToneSelect").value
+    });
+    input.value = resp.draft;
+    $("btnUndoAi").classList.remove("hidden");
+    showToast(rawNotes ? "Stichworte ausformuliert" : "KI-Entwurf erstellt");
+  } catch (err) {
+    if (err.message === "NO_GEMINI_KEY") {
+      showToast(
+        "Bitte Gemini API-Key in den Einstellungen hinterlegen.",
+        () => chrome.runtime.openOptionsPage(),
+        "Einstellungen"
+      );
+    } else {
+      showToast(err.message);
+    }
+  } finally {
+    btn.disabled = false;
+    updateAiButtonLabel();
+  }
+});
+
+$("btnUndoAi").addEventListener("click", () => {
+  if (ui.previousRawReply !== null) {
+    $("quickReplyText").value = ui.previousRawReply;
+    ui.previousRawReply = null;
+    $("btnUndoAi").classList.add("hidden");
+    updateAiButtonLabel();
+    showToast("Zurück zu deinen Stichworten");
+  }
+});
+
 $("quickReplyForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  stopVoiceRecognition();
   const input = $("quickReplyText");
   const text = input.value.trim();
   const mail = (ui.state?.mails || []).find((m) => m.id === ui.selectedMailId);
@@ -686,6 +877,9 @@ $("quickReplyForm").addEventListener("submit", async (e) => {
     });
     ui.state = resp.state;
     input.value = "";
+    ui.previousRawReply = null;
+    $("btnUndoAi").classList.add("hidden");
+    updateAiButtonLabel();
     renderDetail();
     showToast("Antwort gesendet");
   } catch (err) {
@@ -747,12 +941,15 @@ $("badgeScope").addEventListener("change", async (e) => {
 
 $("toastUndoBtn").addEventListener("click", async () => {
   const fn = ui.lastUndo;
+  const label = $("toastUndoBtn").textContent;
   ui.lastUndo = null;
   $("toastBar").classList.add("hidden");
   if (typeof fn === "function") {
     try {
       await fn();
-      showToast("Aktion rückgängig gemacht");
+      if (label === "Rückgängig") {
+        showToast("Aktion rückgängig gemacht");
+      }
     } catch (err) {
       showToast(err.message);
     }

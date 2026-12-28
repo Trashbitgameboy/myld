@@ -29,6 +29,7 @@ import {
   untrashGmailMessage,
   sendGmailMessage
 } from "../lib/gmail-api.js";
+import { generateGeminiReply } from "../lib/ai-api.js";
 
 const POLL_ALARM_NAME = "myld-poll";
 const ACCOUNT_COLORS = ["#56CFE1", "#F4A261", "#2FA9A0", "#C23A5B", "#8B5CF6", "#D97706"];
@@ -288,6 +289,24 @@ async function handleSendMail({ accountId, to, subject, text }) {
   return { sentTo: to, state: await buildUiState() };
 }
 
+async function handleGenerateAiReply({ accountId, mailId, notes, tone }) {
+  const [settings, cache] = await Promise.all([getSettings(), getMailCache()]);
+  const entry = cache.byAccount[accountId];
+  const mail = entry?.messages?.find((m) => m.id === mailId);
+  if (!mail) throw new Error("E-Mail nicht gefunden.");
+
+  const draft = await generateGeminiReply({
+    apiKey: settings.geminiApiKey,
+    sender: mail.sender,
+    subject: mail.subject,
+    mailBody: mail.body || mail.snippet,
+    notes: notes || "",
+    tone: tone || settings.aiTone || "locker"
+  });
+
+  return { draft };
+}
+
 // Lifecycle Hooks
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.remove("demoState");
@@ -333,6 +352,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "SEND_MAIL": {
         const result = await handleSendMail(message);
+        return { ok: true, ...result };
+      }
+
+      case "GENERATE_AI_REPLY": {
+        const result = await handleGenerateAiReply(message);
         return { ok: true, ...result };
       }
 

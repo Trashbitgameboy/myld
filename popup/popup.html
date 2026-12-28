@@ -110,7 +110,33 @@
         <div id="detailBody" class="detail-body"></div>
 
         <form id="quickReplyForm" class="reply-box">
-          <textarea id="quickReplyText" rows="2" placeholder="Schnellantwort …"></textarea>
+          <div class="reply-tools">
+            <div class="reply-tools-left">
+              <button id="btnVoiceReply" type="button" class="tool-btn" title="Stichworte per Mikrofon diktieren (de-DE)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="22"></line>
+                </svg>
+                <span id="voiceLabel">Diktieren</span>
+              </button>
+
+              <button id="btnAiDraft" type="button" class="tool-btn ai-btn" title="Stichworte per Gemini ausformulieren oder Antwort vorschlagen">
+                <span aria-hidden="true">✨</span>
+                <span id="aiLabel">KI-Antwort</span>
+              </button>
+
+              <button id="btnUndoAi" type="button" class="tool-btn hidden" title="Zurück zu deinen Stichworten" aria-label="Zurück zu deinen Stichworten">↺</button>
+            </div>
+
+            <select id="replyToneSelect" class="tone-select" title="Tonfall der KI-Antwort" aria-label="Tonfall der KI-Antwort">
+              <option value="locker">Locker</option>
+              <option value="professionell">Professionell</option>
+              <option value="kurz">Kurz</option>
+            </select>
+          </div>
+
+          <textarea id="quickReplyText" rows="3" placeholder="Stichworte diktieren oder tippen – dann ✨ Ausformulieren …"></textarea>
           <div class="reply-footer">
             <span id="replyFromHint" class="muted truncate"></span>
             <button id="btnSendReply" type="submit" class="outline-btn">Senden</button>

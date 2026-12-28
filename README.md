@@ -7,7 +7,7 @@
 - **Live-Ungelesen-Badge** direkt am Browser-Icon (alle aktiven Konten oder nur das gewählte Konto)
 - **Multi-Account-Unterstützung** für beliebig viele **Gmail-Konten** gleichzeitig
 - **Schnellaktionen** im Popup: Als gelesen/ungelesen markieren, Stern, Archivieren & Löschen (inkl. *Rückgängig*-Leiste)
-- **Lesen, Antworten & Neu verfassen** direkt im Popup, ohne Gmail im Tab öffnen zu müssen
+- **Lesen, Antworten & Neu verfassen** direkt im Popup – inkl. **Voice-to-Text (Diktieren)** und **Google Gemini KI-Ausformulierung**
 - **4 Skins & Hell/Dunkel-Modus:** *Klassisch* (Standard, Monospace), *Schwebend* (Geist), *Zettel* (Outfit, OKLCH) und *Fokus* (Schibsted Grotesk)
 - **Offizielle Google Gmail REST API (OAuth2)**
 
@@ -40,6 +40,13 @@
 
 ---
 
+## 3. Voice-to-Text & Gemini KI-Antworten (optional)
+
+1. **Mikrofon freigeben:** Öffne die Myld-Einstellungen und klicke unter **KI-Antworten & Spracheingabe** einmal auf **🎙 Mikrofon freigeben**. Danach funktioniert das Diktieren direkt in der Schnellantwort im Popup (`de-DE`).
+2. **Gemini API-Key hinterlegen:** Erstelle unter https://aistudio.google.com/apikey einen kostenlosen API-Key, trage ihn in den Myld-Einstellungen ein und speichere. Im Popup kannst du anschließend diktierte oder getippte Stichworte per **✨ Ausformulieren** im gewählten Tonfall (*Locker*, *Professionell* oder *Kurz*) fertig formulieren lassen.
+
+---
+
 ## Projektstruktur
 
 ```text
@@ -48,11 +55,12 @@ myld/
 ├── skins.css                  # Gemeinsames Design-System (Klassisch, Schwebend, Zettel, Fokus)
 ├── fonts/                     # Lokale Schriftarten (Geist, Outfit, Schibsted Grotesk)
 ├── background/
-│   └── service-worker.js      # Polling (chrome.alarms), Gmail-Router & Live-Badge
+│   └── service-worker.js      # Polling (chrome.alarms), Gmail- & Gemini-Router, Live-Badge
 ├── lib/
 │   ├── storage.js             # Konten, Einstellungen & lokaler Mail-Cache
 │   ├── oauth.js               # Google OAuth2 & PKCE
-│   └── gmail-api.js           # Gmail REST API v1 Client
+│   ├── gmail-api.js           # Gmail REST API v1 Client
+│   └── ai-api.js              # Google Gemini API Client (gemini-2.5-flash)
 ├── popup/
 │   ├── popup.html             # Posteingang, Detailansicht, Schnellantwort & Compose
 │   ├── popup.css
